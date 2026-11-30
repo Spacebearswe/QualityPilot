@@ -1,10 +1,13 @@
 # QualityPilot
 
-**Product quality and envritoment control
-Keeps your product development controlled with the enviroment in mind. 
+### Control Pilot - Product Environmental and Quality Compliance
 
-Link to live site: [ControlPilot](https://niclo1337.github.io/campus-eats/)
-Edit the link
+Companies need to ensure that all components and materials used in their products comply with applicable environmental regulations, quality standards, and certification requirements.
+
+The challenge is to verify and document that every part meets the required environmental and quality criteria throughout the product lifecycle.
+
+Link to live site: [QualityPilot](https://agreeable-forest-02d8d5810.8.azurestaticapps.net/)
+
 <hr>
 
 ## Table of contents
@@ -27,7 +30,6 @@ Edit the link
 - [Getting started](#getting-started)
 - [Testing](#testing)
 - [Deployment](#deployment)
-- [Contributing](#contributing)
 - [More documentation](#more-documentation)
 
 ## About the project
@@ -71,15 +73,15 @@ The UI design comes from our wireframes (mobile and desktop).
 
 ### Sitemap
 
-| Page                          | Address                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------ |
-| Home (login)                  | `/`                                                                      |
-| Products                      | `/products`                                                              |
-|                               |                                                                          |
-| FAQ                           | `/faq`                                                                   |
-| Information pages             | `/about`, `/terms`, `/privacy`, `/cookies`, `/contact`, `/accessibility` |
-|                               | ``                                                                       |
-| Not found (any other address) | `*`                                                                      |
+| Page                          | Address                                                    |
+| ----------------------------- | ---------------------------------------------------------- |
+| Home (login)                  | `/`                                                        |
+| Products                      | `/products`                                                |
+| Parts                         | `/parts`                                                   |
+| FAQ                           | `/faq`                                                     |
+| Information pages             | `/about`, `/terms`, `/privacy`, `/cookies`, `/contact`, `` |
+| Create BOM                    | `/bom`                                                     |
+| Not found (any other address) | `*`                                                        |
 
 ### Look and feel
 
@@ -177,7 +179,7 @@ Shared colours, typography and component styles are defined in
     └── Program.cs                     # The Composition Root
 ````
 
-Not implemented yet!!!
+For future development, Not implemented!!!
 To create thumbnails we use an Azure-friendly OSS approach:
 •	PDF: PDFium first-page to PNG
 •	TXT: SkiaSharp text preview thumbnail
@@ -274,38 +276,57 @@ Test are started inside VisualStudio and xxx
 
 ## Deployment
 
-The site is deployed to **GitHub Pages** automatically with **GitHub Actions**.
+The site is deployed to **Azue** automatically with **GitHub Actions**.
 
-| Workflow                       | When it runs                       | What it does                                                           |
-| ------------------------------ | ---------------------------------- | ---------------------------------------------------------------------- |
-| `.github/workflows/ci.yml`     | On every pull request              | Lint, formatting, tests and build. Must be green to merge              |
-| `.github/workflows/deploy.yml` | When something is merged to `main` | Runs the same checks, builds the site and publishes it to GitHub Pages |
+| Workflow                      | When it runs               | What it does                                              |
+| ----------------------------- | -------------------------- | --------------------------------------------------------- |
+| `.github/workflows/ci.yml`    | On every pull request      | Lint, formatting, tests and build. Must be green to merge |
+| `.github/workflows/azure.yml` | This delploy app to Azure` | Runs from solution explorer api publish, select azure     |
+### Database
+#### Tables
 
-So the flow is: branch → PR → green checks + approval → merge → **live site
-updates a minute or two later**. Nobody deploys by hand. Follow the progress in
-the **Actions** tab on GitHub. If the checks fail, nothing is deployed and the
-old site stays up.
+```sql
+Product
+Id int IDENTITY(1,1) NOT NULL,
+Name nvarchar (200) NOT NULL,
+Description nvarchar (max) NOT NULL,
+Manufacturer nvarchar (max) NOT NULL,
+Designation nvarchar(max) NOT NULL,
+ApplicationDate datetime2 (7) NOT NULL,
+```
 
-The one-time setup for repository admins, and a few things to know (the base
-path, `HashRouter`, undoing a release), are in
-[`CONTRIBUTING.md`](CONTRIBUTING.md#deployment-setup-and-good-to-know).
+```sql
+Parts
+Id int IDENTITY(1,1) NOT NULL,
+Name nvarchar (200) NOT NULL,
+Description nvarchar (max) NOT NULL,
+Manufacturer nvarchar (max) NOT NULL,
+Designation nvarchar(max) NOT NULL,
+ApplicationDate datetime2 (7) NOT NULL,
+```
 
-## Contributing
+```sql
+UseApproval
+Id int IDENTITY(1,1) NOT NULL,
+ApprovalType int NOT NULL,
+ApprovedAt datetime2 (7) NOT NULL,
+ApprovedBy nvarchar (max) NOT NULL,
+Notes nvarchar (max) NOT NULL,
+DocumentReference nvarchar(max) NOT NULL,
+```
 
-Want to work on the code? [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how:
-
-- the [commands](CONTRIBUTING.md#commands) and the [project structure](CONTRIBUTING.md#project-structure)
-- how to [add restaurants, menus, opening hours and FAQ entries](CONTRIBUTING.md#working-in-the-code), and our styling rules
-- our [Git workflow](CONTRIBUTING.md#working-together-with-git) (branches, pull requests, squash and merge, merge conflicts)
-- what to check [before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request)
+```sql
+ApprovalType
+Id int IDENTITY(1,1) NOT NULL,
+ApprovalName nvarchar (max) NOT NULL,
+Notes nvarchar (max) NOT NULL,
+```
 
 ## More documentation
 
-| File                                                     | What it is                                                                                   |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md)                     | Commands, project structure, code conventions, Git workflow and checks before a pull request |
-|                                                          |                                                                                              |
-| [`docs/LOGIN.md`](docs/LOGIN.md)                         | What the simulated login does, the checkout gate and student verification                    |
-| [`docs/BRANCH_PROTECTION.md`](docs/BRANCH_PROTECTION.md) | Protect `main` and require a specific reviewer                                               |
-| [`TESTING.md`](TESTING.md)                               | Automated and manual tests, results, coverage and known limitations                          |
-| [AGENTS.md](AGENTS.md)                                   | Instructions for coding agents when they help in this repo                                   |
+| File                                                     | What it is                                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`docs/LOGIN.md`](docs/LOGIN.md)                         | What the simulated login does, the checkout gate and student verification |
+| [`docs/BRANCH_PROTECTION.md`](docs/BRANCH_PROTECTION.md) | Protect `main` and require a specific reviewer                            |
+| [`TESTING.md`](TESTING.md)                               | Automated and manual tests, results, coverage and known limitations       |
+| [AGENTS.md](AGENTS.md)                                   | Instructions for coding agents when they help in this repo                |
