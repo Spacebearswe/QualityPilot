@@ -222,7 +222,22 @@ npm run swa
 
 Open http://localhost:4280 to show the frontend
 
+#### Script to run all in one go
 
+```bash
+# Define paths
+$rootPath = "C:\Users\User\source\repos\QualityPilot"
+$frontendPath = "$rootPath\frontend"
+
+# Open Windows Terminal with two tabs running the backend and frontend commands
+wt.exe -w 0 new-tab --title "QualityPilot API" -d $rootPath powershell -NoExit -Command "dotnet run --project src\QualityPilot.Api --launch-profile http" `; new-tab --title "QualityPilot Frontend" -d $frontendPath powershell -NoExit -Command "npm run swa"
+
+# Wait a few seconds for the local server to initialize before opening the browser
+Start-Sleep -Seconds 5
+
+# Open the application in a new default browser window
+Start-Process "http://localhost:4280"
+```
 
 ## Backend
 

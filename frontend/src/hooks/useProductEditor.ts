@@ -45,12 +45,8 @@ export function useProductEditor(
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!editor || saving) return
-    if (
-      ![form.name, form.description, form.manufacturer, form.designation].every(
-        (value) => value.trim(),
-      )
-    ) {
-      setError('Name, description, manufacturer, and designation are required.')
+    if (!form.name.trim()) {
+      setError('Name is required.')
       return
     }
     if (!dateInput || Number.isNaN(new Date(dateInput).getTime())) {

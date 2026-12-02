@@ -17,7 +17,7 @@ public class ProductService(IProductRepository repository)
     public async Task<ProductDto> CreateAsync(ProductDetails details, CancellationToken cancellationToken)
     {
         Validate(details);
-        var product = new Product(details.Name, details.Description, details.Manufacturer, details.Designation, details.ApplicationDate);
+        var product = new Product(details.Name, details.Description?.Trim() ?? string.Empty, details.Manufacturer?.Trim() ?? string.Empty, details.Designation?.Trim() ?? string.Empty, details.ApplicationDate);
         await repository.AddAsync(product, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
         return ToDto(product);
@@ -28,7 +28,7 @@ public class ProductService(IProductRepository repository)
         Validate(details);
         var product = await repository.GetByIdAsync(id, cancellationToken);
         if (product is null) return false;
-        product.Update(details.Name, details.Description, details.Manufacturer, details.Designation, details.ApplicationDate);
+        product.Update(details.Name, details.Description?.Trim() ?? string.Empty, details.Manufacturer?.Trim() ?? string.Empty, details.Designation?.Trim() ?? string.Empty, details.ApplicationDate);
         await repository.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -44,10 +44,8 @@ public class ProductService(IProductRepository repository)
 
     private static void Validate(ProductDetails details)
     {
-        if (string.IsNullOrWhiteSpace(details.Name) || details.Name.Length > 200 ||
-            string.IsNullOrWhiteSpace(details.Description) || string.IsNullOrWhiteSpace(details.Manufacturer) ||
-            string.IsNullOrWhiteSpace(details.Designation))
-            throw new ArgumentException("Name (maximum 200 characters), description, manufacturer, and designation are required.");
+        if (string.IsNullOrWhiteSpace(details.Name) || details.Name.Length > 200)
+            throw new ArgumentException("Name is required and can be at most 200 characters.");
     }
 
     private static ProductDto ToDto(Product product) => new(

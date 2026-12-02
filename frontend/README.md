@@ -2,6 +2,8 @@
 
 The React, TypeScript, and Material UI frontend lists products and lets you create, edit, and delete them using the backend's `/api/products` endpoints. Create and edit open a form beside the list, or below it on smaller screens. Application dates are displayed in the browser's local time.
 
+Product name and application date are required. Description, manufacturer, and designation are optional; leading and trailing whitespace is removed before saving them.
+
 ## Source layout
 
 - `src/pages`: page composition.

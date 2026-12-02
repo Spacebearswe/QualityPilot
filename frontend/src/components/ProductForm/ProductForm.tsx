@@ -30,7 +30,7 @@ export function ProductForm({
       label={label}
       value={form[key]}
       onChange={(event) => setForm({ ...form, [key]: event.target.value })}
-      required
+      required={key === 'name'}
       fullWidth
       disabled={saving}
       multiline={key === 'description'}

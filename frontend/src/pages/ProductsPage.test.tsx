@@ -111,6 +111,80 @@ describe('ProductsPage', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('creates a product with only the required fields', async () => {
+    const user = userEvent.setup()
+    vi.mocked(productsApi.list).mockResolvedValue([])
+    vi.mocked(productsApi.create).mockImplementation(async (details) => ({
+      id: 8,
+      ...details,
+    }))
+    render(<ProductsPage />)
+    await screen.findByText('No products found.')
+    await user.click(screen.getByRole('button', { name: 'Create product' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeRequired()
+    expect(screen.getByLabelText(/Application date and time/)).toBeRequired()
+    expect(
+      screen.getByRole('textbox', { name: 'Description' }),
+    ).not.toBeRequired()
+    expect(
+      screen.getByRole('textbox', { name: 'Manufacturer' }),
+    ).not.toBeRequired()
+    expect(
+      screen.getByRole('textbox', { name: 'Designation' }),
+    ).not.toBeRequired()
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Pump')
+    fireEvent.change(screen.getByLabelText(/Application date and time/), {
+      target: { value: '2025-06-01T12:34:56' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(productsApi.create).toHaveBeenCalledWith({
+        name: 'Pump',
+        description: '',
+        manufacturer: '',
+        designation: '',
+        applicationDate: new Date('2025-06-01T12:34:56').toISOString(),
+      }),
+    )
+    expect(
+      await screen.findByRole('cell', { name: 'Pump' }),
+    ).toBeInTheDocument()
+  })
+
+  it('updates and displays normalized optional fields', async () => {
+    const user = userEvent.setup()
+    vi.mocked(productsApi.update).mockResolvedValue(undefined)
+    render(<ProductsPage />)
+    await user.click(await screen.findByRole('button', { name: 'Edit Valve' }))
+    const description = screen.getByRole('textbox', { name: 'Description' })
+    const manufacturer = screen.getByRole('textbox', { name: 'Manufacturer' })
+    const designation = screen.getByRole('textbox', { name: 'Designation' })
+    await user.clear(description)
+    await user.type(description, '   ')
+    await user.clear(manufacturer)
+    await user.type(manufacturer, '  Maker  ')
+    await user.clear(designation)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(productsApi.update).toHaveBeenCalledWith(7, {
+        name: product.name,
+        description: '',
+        manufacturer: 'Maker',
+        designation: '',
+        applicationDate: product.applicationDate,
+      }),
+    )
+    expect(
+      await screen.findByRole('cell', { name: 'Maker' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit Valve' }))
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: 'Manufacturer' })).toHaveValue(
+      'Maker',
+    )
+    expect(screen.getByRole('textbox', { name: 'Designation' })).toHaveValue('')
+  })
+
   it('edits a product and preserves its application date if unchanged', async () => {
     const user = userEvent.setup()
     vi.mocked(productsApi.update).mockResolvedValue(undefined)
@@ -154,9 +228,7 @@ describe('ProductsPage', () => {
     await user.clear(name)
     await user.type(name, '   ')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Name, description, manufacturer, and designation are required.',
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Name is required.')
     expect(productsApi.update).not.toHaveBeenCalled()
   })
 

@@ -50,15 +50,23 @@ export function useProducts() {
   ): Promise<boolean> => {
     setSaving(true)
     setError(null)
+    const normalized = {
+      ...form,
+      description: form.description.trim(),
+      manufacturer: form.manufacturer.trim(),
+      designation: form.designation.trim(),
+    }
     try {
       if (editor.mode === 'create') {
-        const product = await productsApi.create(form)
+        const product = await productsApi.create(normalized)
         setProducts((current) => [...current, product])
       } else {
-        await productsApi.update(editor.id, form)
+        await productsApi.update(editor.id, normalized)
         setProducts((current) =>
           current.map((product) =>
-            product.id === editor.id ? { id: editor.id, ...form } : product,
+            product.id === editor.id
+              ? { id: editor.id, ...normalized }
+              : product,
           ),
         )
       }
