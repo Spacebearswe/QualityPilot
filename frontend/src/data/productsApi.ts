@@ -1,18 +1,8 @@
-export interface Product {
-  id: number
-  name: string
-  description: string
-  manufacturer: string
-  designation: string
-  applicationDate: string
-}
-
-export type ProductDetails = Omit<Product, 'id'>
+import type { Product, ProductDetails } from '../types/product'
 
 const apiOrigin = import.meta.env.VITE_API_ORIGIN ?? ''
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // const response = await fetch(`/api${path}`, {
   const response = await fetch(`${apiOrigin}/api${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
@@ -27,8 +17,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const productsApi = {
   list: () => request<Product[]>('/products'),
   create: (details: ProductDetails) =>
-    request<Product>('/products', { method: 'POST', body: JSON.stringify(details) }),
+    request<Product>('/products', {
+      method: 'POST',
+      body: JSON.stringify(details),
+    }),
   update: (id: number, details: ProductDetails) =>
-    request<void>(`/products/${id}`, { method: 'PUT', body: JSON.stringify(details) }),
-  remove: (id: number) => request<void>(`/products/${id}`, { method: 'DELETE' }),
+    request<void>(`/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(details),
+    }),
+  remove: (id: number) =>
+    request<void>(`/products/${id}`, { method: 'DELETE' }),
 }
