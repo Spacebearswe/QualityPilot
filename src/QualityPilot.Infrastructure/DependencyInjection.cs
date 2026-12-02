@@ -14,6 +14,9 @@ public static class DependencyInjection
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")));
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductPartRepository, ProductPartRepository>();
+        services.AddScoped<IUseApprovalRepository, UseApprovalRepository>();
+        services.AddScoped<IApprovalTypeRepository, ApprovalTypeRepository>();
         return services;
     }
 }

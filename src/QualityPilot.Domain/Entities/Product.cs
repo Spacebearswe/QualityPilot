@@ -8,6 +8,7 @@ public class Product
     public string Manufacturer { get; private set; }
     public string Designation { get; private set; }
     public DateTime ApplicationDate { get; private set; }
+    public ICollection<ProductPart> ProductParts { get; private set; } = new List<ProductPart>();
 
     public Product(string name, string description, string manufacturer, string designation, DateTime applicationDate)
     {

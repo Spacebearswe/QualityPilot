@@ -14,5 +14,16 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(product => product.Description).IsRequired();
         builder.Property(product => product.Manufacturer).IsRequired();
         builder.Property(product => product.Designation).IsRequired();
+        builder.HasMany(product => product.ProductParts)
+            .WithMany(productPart => productPart.Products)
+            .UsingEntity<Dictionary<string, object>>(
+                "ProductProductParts",
+                right => right.HasOne<ProductPart>().WithMany().HasForeignKey("ProductPartId"),
+                left => left.HasOne<Product>().WithMany().HasForeignKey("ProductId"),
+                join =>
+                {
+                    join.ToTable("ProductProductParts");
+                    join.HasKey("ProductId", "ProductPartId");
+                });
     }
 }

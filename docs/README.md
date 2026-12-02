@@ -226,10 +226,10 @@ Open http://localhost:4280 to show the frontend
 
 ## Backend
 
-The API exposes parts at `/parts` and products at `/products`, using integer IDs.
-Picture and document requests use `PartId` to associate an item with a part.
-Products can share Parts. Product-specific approvals, pictures and documents are
-independent of a Part's attachments.
+The API uses integer IDs for products and product parts. Documents and pictures
+can reference a product using `productId`, a product part using `partId`, both,
+or neither. Deleting a product or part clears its attachment reference without
+deleting the attachment.
 
 Product operations:
 
@@ -241,16 +241,45 @@ Product operations:
 | POST   | `/products/{id}/parts/{partId}` | Associate an existing part; duplicates return 409.                                                 |
 | DELETE | `/products/{id}`                | Delete the product and keep its parts.                                                             |
 
+ProductPart API operations:
+
+| Method | Route | Behavior |
+| ------ | ----- | -------- |
+| GET | `/api/product-parts` | List product parts. |
+| GET | `/api/product-parts/{id}` | Retrieve a product part. |
+| POST | `/api/product-parts` | Create a product part. |
+| PUT | `/api/product-parts/{id}` | Update a product part. |
+| DELETE | `/api/product-parts/{id}` | Delete a part and its links, keeping the products. |
+| GET | `/api/product-parts/{id}/products` | List products using the part, or return 404 if the part does not exist. |
+| PUT | `/api/product-parts/{id}/products/{productId}` | Link an existing product and part; repeating the request succeeds without adding a duplicate. |
+| DELETE | `/api/product-parts/{id}/products/{productId}` | Unlink an existing product and part; repeating the request succeeds. |
+
+Link and unlink requests return 404 if either the product or the part does not exist. Create and update requests use the same fields as products: `name`, `description`, `manufacturer`, `designation`, and `applicationDate`.
+
+Documents and pictures use `/documents` and `/pictures`. Each provides GET list,
+GET `/{id}`, GET `/{id}/content`, GET `/{id}/thumbnail`, PUT `/{id}`, DELETE
+`/{id}`, and POST `/upload-base64` and `/upload-multipart`. Uploads and updates
+accept optional `productId` and `partId`; supply both to associate the same
+attachment with both entities. Document uploads support PDF, UTF-8 text, and DOCX;
+picture uploads support JPEG and PNG. Uploads are limited to 10 MB. Document
+thumbnails are PNG; picture thumbnails match their JPEG or PNG format. Deleting
+an attachment also deletes its stored original and thumbnail.
+
+List a part's attachments at `/api/product-parts/{id}/documents` and
+`/api/product-parts/{id}/pictures`. Product-specific attachment routes are under
+`/api/products/{id}/documents` and `/api/products/{id}/pictures` (the legacy
+`/products/{id}` prefix is also supported). The existing copied product-approval
+routes are not enabled because approvals currently have no product association.
 
 ```powershell
 dotnet build
-dotnet ef database update --project src\ControlPilot.Infrastructure\ControlPilot.Infrastructure.csproj --startup-project src\ControlPilot.Api\ControlPilot.Api.csproj --context ApplicationDbContext
+dotnet ef database update --project src\QualityPilot.Infrastructure\QualityPilot.Infrastructure.csproj --startup-project src\QualityPilot.Api\QualityPilot.Api.csproj --context ApplicationDbContext
 ```
 
 For subsequent schema changes, add a new migration before updating the database:
 
 ```powershell
-dotnet ef migrations add MigrationName --project src\ControlPilot.Infrastructure\ControlPilot.Infrastructure.csproj --startup-project src\ControlPilot.Api\ControlPilot.Api.csproj --context ApplicationDbContext
+dotnet ef migrations add MigrationName --project src\QualityPilot.Infrastructure\QualityPilot.Infrastructure.csproj --startup-project src\QualityPilot.Api\QualityPilot.Api.csproj --context ApplicationDbContext
 ```
 
 

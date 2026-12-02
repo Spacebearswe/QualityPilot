@@ -4,14 +4,23 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <DocnetRuntime Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux</DocnetRuntime>
+    <DocnetRuntime Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">linux-arm64</DocnetRuntime>
+    <DocnetRuntime Condition="'$(RuntimeIdentifier)' == 'linux-arm'">linux-arm</DocnetRuntime>
+    <DocnetRuntime Condition="'$(RuntimeIdentifier)' == 'win-x64'">win-x64</DocnetRuntime>
+    <DocnetRuntime Condition="'$(RuntimeIdentifier)' == 'win-x86'">win-x86</DocnetRuntime>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Docnet.Core" Version="2.6.0" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="SkiaSharp" Version="4.151.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.151.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
 
