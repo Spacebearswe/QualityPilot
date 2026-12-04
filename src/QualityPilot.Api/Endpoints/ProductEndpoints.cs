@@ -1,3 +1,4 @@
+using QualityPilot.Application.ProductParts;
 using QualityPilot.Application.Products;
 
 namespace QualityPilot.Api.Endpoints;
@@ -41,5 +42,21 @@ public static class ProductEndpoints
 
         group.MapDelete("/{id:int}", async (int id, ProductService service, CancellationToken ct) =>
             await service.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound());
+
+        group.MapGet("/{productId:int}/parts", async (int productId, ProductPartService service, CancellationToken ct) =>
+            await service.GetForProductAsync(productId, ct) is { } parts ? Results.Ok(parts) : Results.NotFound());
+
+        group.MapPost("/{productId:int}/parts", async (int productId, ProductPartDetails details, ProductPartService service, CancellationToken ct) =>
+        {
+            try
+            {
+                var part = await service.CreateForProductAsync(productId, details, ct);
+                return part is null ? Results.NotFound() : Results.Created($"/api/product-parts/{part.Id}", part);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        });
     }
 }

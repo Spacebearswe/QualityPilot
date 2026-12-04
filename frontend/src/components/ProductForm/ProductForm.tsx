@@ -13,6 +13,7 @@ type ProductFormProps = {
   saving: boolean
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onCancel: () => void
+  entityName?: string
 }
 
 export function ProductForm({
@@ -24,6 +25,7 @@ export function ProductForm({
   saving,
   onSubmit,
   onCancel,
+  entityName = 'product',
 }: ProductFormProps) {
   const field = (key: TextFieldKey, label: string) => (
     <TextField
@@ -46,7 +48,9 @@ export function ProductForm({
       sx={{ p: 3, width: { xs: '100%', md: 400 }, flexShrink: 0 }}
     >
       <Typography component="h2" variant="h6" sx={{ mb: 2 }}>
-        {editor.mode === 'create' ? 'Create product' : 'Edit product'}
+        {editor.mode === 'create'
+          ? `Create ${entityName}`
+          : `Edit ${entityName}`}
       </Typography>
       <Box component="form" onSubmit={onSubmit}>
         <Stack spacing={2}>

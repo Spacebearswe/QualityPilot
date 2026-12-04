@@ -14,6 +14,9 @@ public interface IProductPartRepository
     /// <summary>Returns a product part with its linked products.</summary>
     Task<ProductPart?> GetByIdWithProductsAsync(int id, CancellationToken cancellationToken);
 
+    /// <summary>Returns the parts linked to a product.</summary>
+    Task<List<ProductPart>> GetByProductIdAsync(int productId, CancellationToken cancellationToken);
+
     /// <summary>Adds a product part.</summary>
     Task AddAsync(ProductPart productPart, CancellationToken cancellationToken);
 

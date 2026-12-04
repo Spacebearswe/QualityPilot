@@ -2,7 +2,9 @@
 
 The React, TypeScript, and Material UI frontend lists products and lets you create, edit, and delete them using the backend's `/api/products` endpoints. Create and edit open a form beside the list, or below it on smaller screens. Application dates are displayed in the browser's local time.
 
-Product name and application date are required. Description, manufacturer, and designation are optional; leading and trailing whitespace is removed before saving them.
+Select a product to open its Parts page (`/products/:productId/parts`). It works like the Products page, and every part created there is linked to that product through `/api/products/{productId}/parts`; edit and delete use `/api/product-parts/{id}`. Routing uses `react-router`; the static web app config already falls back to `index.html`.
+
+Product and part name and application date are required. Description, manufacturer, and designation are optional; leading and trailing whitespace is removed before saving them.
 
 ## Source layout
 

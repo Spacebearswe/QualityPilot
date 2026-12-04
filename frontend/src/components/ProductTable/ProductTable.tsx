@@ -23,6 +23,8 @@ type ProductTableProps = {
   onRetry: () => void
   onEdit: (product: Product) => void
   onRemove: (product: Product) => void
+  onSelect?: (product: Product) => void
+  label?: string
 }
 
 export function ProductTable({
@@ -34,21 +36,24 @@ export function ProductTable({
   onRetry,
   onEdit,
   onRemove,
+  onSelect,
+  label = 'Products',
 }: ProductTableProps) {
+  const lowerLabel = label.toLowerCase()
   return (
     <Paper variant="outlined" sx={{ flex: 1, minWidth: 0, width: '100%' }}>
       {loading ? (
         <Box sx={{ p: 3 }}>
-          <CircularProgress aria-label="Loading products" />
+          <CircularProgress aria-label={`Loading ${lowerLabel}`} />
         </Box>
       ) : loadFailed ? (
         <Box sx={{ p: 3 }}>
-          <Typography>Products could not be loaded.</Typography>
+          <Typography>{label} could not be loaded.</Typography>
           <Button onClick={onRetry}>Retry</Button>
         </Box>
       ) : (
         <TableContainer>
-          <Table aria-label="Products">
+          <Table aria-label={label}>
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
@@ -60,7 +65,7 @@ export function ProductTable({
             <TableBody>
               {products.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4}>No products found.</TableCell>
+                  <TableCell colSpan={4}>No {lowerLabel} found.</TableCell>
                 </TableRow>
               ) : (
                 products.map((product) => (
@@ -79,6 +84,16 @@ export function ProductTable({
                         spacing={1}
                         sx={{ justifyContent: 'flex-end' }}
                       >
+                        {onSelect && (
+                          <Button
+                            size="small"
+                            onClick={() => onSelect(product)}
+                            disabled={saving}
+                            aria-label={`Select ${product.name}`}
+                          >
+                            Select
+                          </Button>
+                        )}
                         <Button
                           size="small"
                           onClick={() => onEdit(product)}

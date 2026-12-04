@@ -21,6 +21,13 @@ public class ProductPartRepository(ApplicationDbContext db) : IProductPartReposi
         db.ProductParts.Include(part => part.Products).FirstOrDefaultAsync(part => part.Id == id, cancellationToken);
 
     /// <inheritdoc />
+    public Task<List<ProductPart>> GetByProductIdAsync(int productId, CancellationToken cancellationToken) =>
+        db.ProductParts.AsNoTracking()
+            .Where(part => part.Products.Any(product => product.Id == productId))
+            .OrderBy(part => part.Id)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc />
     public async Task AddAsync(ProductPart productPart, CancellationToken cancellationToken) =>
         await db.ProductParts.AddAsync(productPart, cancellationToken);
 

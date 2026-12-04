@@ -22,7 +22,35 @@ public class ProductPartService(IProductPartRepository repository, IProductRepos
     public async Task<ProductPartDto> CreateAsync(ProductPartDetails details, CancellationToken cancellationToken)
     {
         Validate(details);
-        var part = new ProductPart(details.Name, details.Description, details.Manufacturer, details.Designation, details.ApplicationDate);
+        var part = NewPart(details);
+        await repository.AddAsync(part, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ToDto(part);
+    }
+
+    /// <summary>Returns the parts of a product, or null when the product does not exist.</summary>
+    public async Task<List<ProductPartDto>?> GetForProductAsync(int productId, CancellationToken cancellationToken)
+    {
+        if (await productRepository.GetByIdAsync(productId, cancellationToken) is null)
+        {
+            return null;
+        }
+
+        return (await repository.GetByProductIdAsync(productId, cancellationToken)).Select(ToDto).ToList();
+    }
+
+    /// <summary>Creates a part linked to a product, or returns null when the product does not exist.</summary>
+    public async Task<ProductPartDto?> CreateForProductAsync(int productId, ProductPartDetails details, CancellationToken cancellationToken)
+    {
+        Validate(details);
+        var product = await productRepository.GetByIdAsync(productId, cancellationToken);
+        if (product is null)
+        {
+            return null;
+        }
+
+        var part = NewPart(details);
+        part.Products.Add(product);
         await repository.AddAsync(part, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
         return ToDto(part);
@@ -38,7 +66,7 @@ public class ProductPartService(IProductPartRepository repository, IProductRepos
             return false;
         }
 
-        part.Update(details.Name, details.Description, details.Manufacturer, details.Designation, details.ApplicationDate);
+        part.Update(details.Name, Normalize(details.Description), Normalize(details.Manufacturer), Normalize(details.Designation), details.ApplicationDate);
         await repository.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -116,13 +144,16 @@ public class ProductPartService(IProductPartRepository repository, IProductRepos
 
     private static void Validate(ProductPartDetails details)
     {
-        if (string.IsNullOrWhiteSpace(details.Name) || details.Name.Length > 200 ||
-            string.IsNullOrWhiteSpace(details.Description) || string.IsNullOrWhiteSpace(details.Manufacturer) ||
-            string.IsNullOrWhiteSpace(details.Designation))
+        if (string.IsNullOrWhiteSpace(details.Name) || details.Name.Length > 200)
         {
-            throw new ArgumentException("Name (maximum 200 characters), description, manufacturer, and designation are required.");
+            throw new ArgumentException("Name is required and can be at most 200 characters.");
         }
     }
+
+    private static string Normalize(string? value) => value?.Trim() ?? string.Empty;
+
+    private static ProductPart NewPart(ProductPartDetails details) => new(
+        details.Name, Normalize(details.Description), Normalize(details.Manufacturer), Normalize(details.Designation), details.ApplicationDate);
 
     private static ProductPartDto ToDto(ProductPart part) => new(
         part.Id, part.Name, part.Description, part.Manufacturer, part.Designation, part.ApplicationDate);

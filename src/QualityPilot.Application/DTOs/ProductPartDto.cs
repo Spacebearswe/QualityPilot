@@ -4,4 +4,4 @@ namespace QualityPilot.Application.ProductParts;
 public record ProductPartDto(int Id, string Name, string Description, string Manufacturer, string Designation, DateTime ApplicationDate);
 
 /// <summary>The fields used to create or update a product part.</summary>
-public record ProductPartDetails(string Name, string Description, string Manufacturer, string Designation, DateTime ApplicationDate);
+public record ProductPartDetails(string Name, string? Description, string? Manufacturer, string? Designation, DateTime ApplicationDate);

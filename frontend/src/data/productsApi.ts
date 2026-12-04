@@ -16,6 +16,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const productsApi = {
   list: () => request<Product[]>('/products'),
+  get: (id: number) => request<Product>(`/products/${id}`),
   create: (details: ProductDetails) =>
     request<Product>('/products', {
       method: 'POST',

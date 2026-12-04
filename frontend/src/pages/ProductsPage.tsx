@@ -5,7 +5,11 @@ import { useProductEditor } from '../hooks/useProductEditor'
 import { useProducts } from '../hooks/useProducts'
 import type { Product } from '../types/product'
 
-export function ProductsPage() {
+type ProductsPageProps = {
+  onSelectProduct?: (product: Product) => void
+}
+
+export function ProductsPage({ onSelectProduct }: ProductsPageProps = {}) {
   const {
     products,
     error,
@@ -74,6 +78,7 @@ export function ProductsPage() {
           onRetry={retry}
           onEdit={openEdit}
           onRemove={removeProduct}
+          onSelect={onSelectProduct}
         />
         {editor && (
           <ProductForm
