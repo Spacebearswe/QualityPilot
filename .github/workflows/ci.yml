@@ -15,13 +15,17 @@ jobs:
     # It is also the name to select in the branch rules (docs/BRANCH_PROTECTION.md).
     name: Lint, test and build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: '24'
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
       - run: npm run lint
