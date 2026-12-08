@@ -25,6 +25,7 @@ type ProductTableProps = {
   onRemove: (product: Product) => void
   onSelect?: (product: Product) => void
   label?: string
+  canEdit?: boolean
 }
 
 export function ProductTable({
@@ -38,6 +39,7 @@ export function ProductTable({
   onRemove,
   onSelect,
   label = 'Products',
+  canEdit = true,
 }: ProductTableProps) {
   const lowerLabel = label.toLowerCase()
   return (
@@ -94,23 +96,27 @@ export function ProductTable({
                             Select
                           </Button>
                         )}
-                        <Button
-                          size="small"
-                          onClick={() => onEdit(product)}
-                          disabled={saving}
-                          aria-label={`Edit ${product.name}`}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          size="small"
-                          color="error"
-                          onClick={() => onRemove(product)}
-                          disabled={saving}
-                          aria-label={`Delete ${product.name}`}
-                        >
-                          Delete
-                        </Button>
+                        {canEdit && (
+                          <>
+                            <Button
+                              size="small"
+                              onClick={() => onEdit(product)}
+                              disabled={saving}
+                              aria-label={`Edit ${product.name}`}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="small"
+                              color="error"
+                              onClick={() => onRemove(product)}
+                              disabled={saving}
+                              aria-label={`Delete ${product.name}`}
+                            >
+                              Delete
+                            </Button>
+                          </>
+                        )}
                       </Stack>
                     </TableCell>
                   </TableRow>

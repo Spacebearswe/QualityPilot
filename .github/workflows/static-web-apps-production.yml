@@ -1,0 +1,168 @@
+name: Static Web Apps production cutover and rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Select managed cutover or legacy rollback'
+        type: choice
+        required: true
+        options:
+          - managed-cutover
+          - legacy-rollback
+      release_sha:
+        description: 'Full commit SHA: current master for cutover; verified legacy commit for rollback'
+        type: string
+        required: true
+      confirmation:
+        description: 'Type CUTOVER or LEGACY-ROLLBACK to confirm the operation'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-web-apps-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Validate operation
+        env:
+          BRANCH: ${{ github.ref }}
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          VALIDATED_SHA: ${{ vars.SWA_VALIDATED_PRODUCTION_SHA }}
+        run: |
+          set -euo pipefail
+          test "$BRANCH" = 'refs/heads/master' || { echo 'Run this workflow from master.' >&2; exit 1; }
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Supply a full lowercase commit SHA.' >&2; exit 1; }
+          case "$OPERATION:$CONFIRMATION" in
+            managed-cutover:CUTOVER|legacy-rollback:LEGACY-ROLLBACK) ;;
+            *) echo 'Operation confirmation does not match.' >&2; exit 1 ;;
+          esac
+          if [ "$OPERATION" = managed-cutover ] && [ "$VALIDATED_SHA" != "$RELEASE_SHA" ]; then
+            echo 'Set SWA_VALIDATED_PRODUCTION_SHA only after the release and Azure preview have been verified.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          submodules: true
+      - name: Verify release ancestry
+        env:
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          git cat-file -e "$RELEASE_SHA^{commit}"
+          git merge-base --is-ancestor "$RELEASE_SHA" HEAD || { echo 'Release must be an ancestor of master.' >&2; exit 1; }
+          if [ "$OPERATION" = managed-cutover ] && [ "$RELEASE_SHA" != "$(git rev-parse HEAD)" ]; then
+            echo 'Cutover must use the current master commit.' >&2
+            exit 1
+          fi
+          echo "Deploying $OPERATION from $RELEASE_SHA"
+          # Keep the current API protection even if Azure retains an old managed API during rollback.
+          cp frontend/public/staticwebapp.config.json "$RUNNER_TEMP/qualitypilot-staticwebapp.config.json"
+          git checkout --detach "$RELEASE_SHA"
+          git submodule update --init --recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        if: inputs.operation == 'managed-cutover'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build managed frontend
+        if: inputs.operation == 'managed-cutover'
+        working-directory: frontend
+        env:
+          VITE_API_ORIGIN: ''
+        run: |
+          npm ci
+          npm run check
+      - name: Publish managed Functions
+        if: inputs.operation == 'managed-cutover'
+        run: |
+          set -euo pipefail
+          dotnet publish src/QualityPilot.Functions/QualityPilot.Functions.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/functions
+          rm -f artifacts/functions/appsettings.json artifacts/functions/appsettings.Development.json
+          cmp frontend/public/staticwebapp.config.json frontend/dist/staticwebapp.config.json
+          for file in host.json extensions.json worker.config.json QualityPilot.Functions.dll QualityPilot.Functions.exe pdfium.dll libSkiaSharp.dll; do
+            test -f "artifacts/functions/$file"
+          done
+          size=$(du -sb frontend/dist artifacts/functions | awk '{sum += $1} END {print sum}')
+          echo "Combined frontend and API artifacts: $size bytes"
+          test "$size" -le 250000000 || { echo 'Artifacts exceed the Free-plan 250 MB environment limit.' >&2; exit 1; }
+      - name: Deploy managed production
+        if: inputs.operation == 'managed-cutover'
+        id: managed
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_FOREST_02D8D5810 }}
+          action: upload
+          production_branch: master
+          app_location: frontend/dist
+          api_location: artifacts/functions
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+      - name: Build legacy frontend
+        if: inputs.operation == 'legacy-rollback'
+        working-directory: frontend
+        env:
+          VITE_API_ORIGIN: 'https://qualitypilot-fwfvf7etf9frecer.swedencentral-01.azurewebsites.net'
+        run: |
+          set -euo pipefail
+          if [ -e src/components/AuthGate/AuthGate.tsx ]; then
+            echo 'Select a verified legacy commit, not a commit with the managed auth gate.' >&2
+            exit 1
+          fi
+          npm ci
+          npm run build
+          cp "$RUNNER_TEMP/qualitypilot-staticwebapp.config.json" dist/staticwebapp.config.json
+          cmp "$RUNNER_TEMP/qualitypilot-staticwebapp.config.json" dist/staticwebapp.config.json
+      - name: Deploy legacy frontend
+        if: inputs.operation == 'legacy-rollback'
+        id: legacy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_FOREST_02D8D5810 }}
+          action: upload
+          production_branch: master
+          app_location: frontend/dist
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+      - name: Check production response
+        env:
+          OPERATION: ${{ inputs.operation }}
+          MANAGED_URL: ${{ steps.managed.outputs.static_web_app_url }}
+          LEGACY_URL: ${{ steps.legacy.outputs.static_web_app_url }}
+        run: |
+          set -euo pipefail
+          url="$MANAGED_URL"
+          if [ "$OPERATION" = legacy-rollback ]; then url="$LEGACY_URL"; fi
+          test -n "$url"
+          status=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' "${url%/}/")
+          echo "Production frontend: $status"
+          test "$status" = 200
+          status=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' "${url%/}/api/products")
+          if [ "$OPERATION" = managed-cutover ]; then
+            echo "Anonymous API request: $status (expected 401)"
+            test "$status" = 401
+          else
+            echo "Anonymous same-origin API request: $status (expected 401, 403 or 404)"
+            case "$status" in 401|403|404) ;; *) exit 1 ;; esac
+            echo 'Legacy rollback uses the external App Service API; verify it and independently secure it.'
+          fi
+          echo 'Complete the authenticated and database checks in the cutover runbook.'

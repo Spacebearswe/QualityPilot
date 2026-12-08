@@ -1,39 +1,113 @@
 name: Azure Static Web Apps CI/CD
 
 on:
-  push:
-    branches:
-      - master
+  # Production deployment is paused until the managed API preview passes and cutover is approved.
+  # push:
+  #   branches:
+  #     - master
   pull_request:
     types: [opened, synchronize, reopened, closed]
     branches:
       - master
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   build_and_deploy_job:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
-    name: Build and Deploy Job
+    name: Build and deploy preview
     steps:
-      - uses: actions/checkout@v3
+      - name: Require preview database isolation confirmation
+        env:
+          PREVIEW_DATABASE_ISOLATED: ${{ vars.SWA_PREVIEW_DATABASE_ISOLATED }}
+        run: |
+          if [ "$PREVIEW_DATABASE_ISOLATED" != 'true' ]; then
+            echo 'Confirm preview settings cannot expose production data, then set the SWA_PREVIEW_DATABASE_ISOLATED repository variable to true.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
         with:
           submodules: true
           lfs: false
-      - name: Build And Deploy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check and build frontend
+        working-directory: frontend
+        env:
+          # The old external App Service bypasses Static Web Apps authorization.
+          # VITE_API_ORIGIN: "https://qualitypilot-fwfvf7etf9frecer.swedencentral-01.azurewebsites.net"
+          VITE_API_ORIGIN: ''
+        run: |
+          npm ci
+          npm run check
+      - name: Publish managed Functions
+        run: |
+          dotnet publish src/QualityPilot.Functions/QualityPilot.Functions.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/functions
+          # Legacy API settings are copied through its project reference; use SWA environment variables instead.
+          rm -f artifacts/functions/appsettings.json artifacts/functions/appsettings.Development.json
+      - name: Check deployment artifacts
+        run: |
+          set -euo pipefail
+          test -f frontend/dist/staticwebapp.config.json
+          cmp frontend/public/staticwebapp.config.json frontend/dist/staticwebapp.config.json
+          test -f artifacts/functions/host.json
+          test -f artifacts/functions/extensions.json
+          test -f artifacts/functions/worker.config.json
+          test -f artifacts/functions/QualityPilot.Functions.dll
+          test -f artifacts/functions/QualityPilot.Functions.exe
+          test -f artifacts/functions/pdfium.dll
+          test -f artifacts/functions/libSkiaSharp.dll
+          test ! -f artifacts/functions/appsettings.json
+          test ! -f artifacts/functions/appsettings.Development.json
+          size=$(du -sb frontend/dist artifacts/functions | awk '{sum += $1} END {print sum}')
+          echo "Combined frontend and API artifacts: $size bytes"
+          if [ "$size" -gt 250000000 ]; then
+            echo 'Artifacts exceed the Free-plan 250 MB single-environment limit.' >&2
+            exit 1
+          fi
+      - name: Deploy preview
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
-        env:
-          VITE_API_ORIGIN: "https://qualitypilot-fwfvf7etf9frecer.swedencentral-01.azurewebsites.net"
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_FOREST_02D8D5810 }}
-          repo_token: ${{ secrets.GITHUB_TOKEN }} # Used for Github integrations (i.e. PR comments)
-          action: "upload"
-          ###### Repository/Build Configurations - These values can be configured to match your app requirements. ######
-          # For more information regarding Static Web App workflow configurations, please visit: https://aka.ms/swaworkflowconfig
-          app_location: "./frontend" # App source code path
-          api_location: "" # Api source code path - optional
-          output_location: "dist" # Built app content directory - optional
-          ###### End of Repository/Build Configurations ######
+          # Production token retained for cutover; the preview can use a separate Static Web App.
+          # azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_FOREST_02D8D5810 }}
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_PREVIEW_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: frontend/dist
+          api_location: artifacts/functions
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+      - name: Smoke test preview authorization
+        env:
+          PREVIEW_URL: ${{ steps.builddeploy.outputs.static_web_app_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PREVIEW_URL"
+          check_status() {
+            local expected="$1" method="$2" path="$3" actual
+            actual=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' --request "$method" "${PREVIEW_URL%/}$path")
+            echo "$method $path: $actual (expected $expected)"
+            if [ "$actual" != "$expected" ]; then exit 1; fi
+          }
+          check_status 200 GET /
+          check_status 200 GET /.auth/me
+          check_status 401 GET /api/products
+          check_status 401 POST /api/approvals
+          check_status 404 GET /.auth/login/github
+          actual=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' --request PATCH "${PREVIEW_URL%/}/api/products")
+          echo "PATCH /api/products: $actual (expected 401, 403 or 404)"
+          case "$actual" in 401|403|404) ;; *) exit 1 ;; esac
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
@@ -44,5 +118,5 @@ jobs:
         id: closepullrequest
         uses: Azure/static-web-apps-deploy@v1
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_FOREST_02D8D5810 }}
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_PREVIEW_TOKEN }}
           action: "close"

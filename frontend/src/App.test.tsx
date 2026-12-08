@@ -23,11 +23,29 @@ const product: Product = {
   applicationDate: '2025-03-15T10:30:00.000Z',
 }
 
+function signInAs(role: string) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        clientPrincipal: {
+          userDetails: 'demo@example.com',
+          userRoles: ['authenticated', role],
+        },
+      }),
+    }),
+  )
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
+  signInAs('editor')
   vi.mocked(productsApi.list).mockResolvedValue([product])
   vi.mocked(productsApi.get).mockResolvedValue(product)
-  vi.mocked(partsApi.listForProduct).mockResolvedValue([])
+  vi.mocked(partsApi.listForProduct).mockResolvedValue([
+    { ...product, id: 8, name: 'Seal' },
+  ])
 })
 
 it('opens the parts page of the selected product and returns', async () => {
@@ -57,4 +75,35 @@ it('redirects an invalid product id to the products page', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Products' }),
   ).toBeInTheDocument()
+})
+
+it.each([
+  ['reader', false],
+  ['approver', false],
+  ['editor', true],
+  ['admin', true],
+])('applies %s permissions on products and parts', async (role, canEdit) => {
+  signInAs(role)
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('demo@example.com')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Sign out' })).toHaveAttribute(
+    'href',
+    '/.auth/logout',
+  )
+  const select = await screen.findByRole('button', { name: 'Select Valve' })
+  expect(!!screen.queryByRole('button', { name: 'Create product' })).toBe(
+    canEdit,
+  )
+  expect(!!screen.queryByRole('button', { name: 'Edit Valve' })).toBe(canEdit)
+  expect(!!screen.queryByRole('button', { name: 'Delete Valve' })).toBe(canEdit)
+  await user.click(select)
+  await screen.findByRole('cell', { name: 'Seal' })
+  expect(!!screen.queryByRole('button', { name: 'Create part' })).toBe(canEdit)
+  expect(!!screen.queryByRole('button', { name: 'Edit Seal' })).toBe(canEdit)
+  expect(!!screen.queryByRole('button', { name: 'Delete Seal' })).toBe(canEdit)
 })
