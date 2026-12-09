@@ -30,19 +30,6 @@ jobs:
           test "$ISOLATED" = 'true' || { echo 'Confirm inherited preview settings are isolated, then set SWA_PREVIEW_DATABASE_ISOLATED to true.' >&2; exit 1; }
           test -n "$TEST_TOKEN" || { echo 'Configure TEST_SWA_DEPLOYMENT_TOKEN in the test-invitation environment.' >&2; exit 1; }
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Publish minimal managed Functions
-        run: |
-          set -euo pipefail
-          dotnet publish tools/swa-diagnostic/api/SwaDiagnostic.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/swa-diagnostic
-          for file in host.json extensions.json worker.config.json SwaDiagnostic.dll SwaDiagnostic.exe; do
-            test -f "artifacts/swa-diagnostic/$file" || { echo "Missing required API artifact: $file" >&2; exit 1; }
-          done
-          size=$(du -sb tools/swa-diagnostic/site artifacts/swa-diagnostic | awk '{sum += $1} END {print sum}')
-          echo "Combined diagnostic artifacts: $size bytes"
-          test "$size" -le 250000000 || { echo 'Diagnostic artifacts exceed the Free-plan environment limit.' >&2; exit 1; }
       - name: Deploy diagnostic preview
         id: deploy
         uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # Same pinned deployment action as the application preview.
@@ -51,10 +38,9 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: upload
           app_location: tools/swa-diagnostic/site
-          api_location: artifacts/swa-diagnostic
+          api_location: tools/swa-diagnostic/api
           output_location: ''
           skip_app_build: true
-          skip_api_build: true
       - name: Verify diagnostic preview
         env:
           URL: ${{ steps.deploy.outputs.static_web_app_url }}
