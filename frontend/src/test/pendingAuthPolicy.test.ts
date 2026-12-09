@@ -85,7 +85,7 @@ describe('Static Web Apps API policy', () => {
     expect(config.navigationFallback.exclude).toEqual(
       expect.arrayContaining(['/api', '/api/*', '/.auth/*']),
     )
-    expect(config.platform.apiRuntime).toBe('dotnet-isolated:10.0')
+    expect(config.platform.apiRuntime).toBe('dotnet-isolated:8.0')
   })
 
   it.each(['anonymous', 'authenticated'])(

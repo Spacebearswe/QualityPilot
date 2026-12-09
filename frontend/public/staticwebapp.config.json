@@ -50,6 +50,6 @@
     "exclude": ["/assets/*", "/api", "/api/*", "/.auth/*", "*.{png,jpg,gif,svg,ico,css,js}"]
   },
   "platform": {
-    "apiRuntime": "dotnet-isolated:10.0"
+    "apiRuntime": "dotnet-isolated:8.0"
   }
 }
