@@ -1,0 +1,12 @@
+{
+  "routes": [
+    {
+      "route": "/.auth/login/github",
+      "statusCode": 404
+    },
+    {
+      "route": "/api*",
+      "statusCode": 404
+    }
+  ]
+}
