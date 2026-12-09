@@ -1,0 +1,86 @@
+name: Static Web Apps diagnostic preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - master
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: swa-diagnostic-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.action != 'closed' && github.event.pull_request.head.ref == 'diagnostic/swa-minimal-functions' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Deploy minimal diagnostic preview
+    runs-on: ubuntu-latest
+    environment: test-invitation
+    steps:
+      - name: Confirm preview isolation
+        env:
+          ISOLATED: ${{ vars.SWA_PREVIEW_DATABASE_ISOLATED }}
+          TEST_TOKEN: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$ISOLATED" = 'true' || { echo 'Confirm inherited preview settings are isolated, then set SWA_PREVIEW_DATABASE_ISOLATED to true.' >&2; exit 1; }
+          test -n "$TEST_TOKEN" || { echo 'Configure TEST_SWA_DEPLOYMENT_TOKEN in the test-invitation environment.' >&2; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish minimal managed Functions
+        run: |
+          set -euo pipefail
+          dotnet publish tools/swa-diagnostic/api/SwaDiagnostic.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/swa-diagnostic
+          for file in host.json extensions.json worker.config.json SwaDiagnostic.dll SwaDiagnostic.exe; do
+            test -f "artifacts/swa-diagnostic/$file" || { echo "Missing required API artifact: $file" >&2; exit 1; }
+          done
+          size=$(du -sb tools/swa-diagnostic/site artifacts/swa-diagnostic | awk '{sum += $1} END {print sum}')
+          echo "Combined diagnostic artifacts: $size bytes"
+          test "$size" -le 250000000 || { echo 'Diagnostic artifacts exceed the Free-plan environment limit.' >&2; exit 1; }
+      - name: Deploy diagnostic preview
+        id: deploy
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # Same pinned deployment action as the application preview.
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: tools/swa-diagnostic/site
+          api_location: artifacts/swa-diagnostic
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+      - name: Verify diagnostic preview
+        env:
+          URL: ${{ steps.deploy.outputs.static_web_app_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          expected="https://lemon-coast-06d18dd10-${PR_NUMBER}.centralus.5.azurestaticapps.net"
+          test "${URL%/}" = "$expected" || { echo 'Unexpected preview URL; stop and inspect the deployment target.' >&2; exit 1; }
+          status=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' "${URL%/}/")
+          echo "GET /: $status (expected 200)"
+          test "$status" = 200
+          response=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --fail "${URL%/}/api/diagnostic")
+          test "$response" = 'qualitypilot-swa-diagnostic-ok' || { echo 'Diagnostic API response did not match.' >&2; exit 1; }
+          echo 'GET /api/diagnostic returned the expected diagnostic response.'
+          status=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' "${URL%/}/api/products")
+          echo "GET /api/products: $status (expected 401, 403 or 404)"
+          case "$status" in 401|403|404) ;; *) exit 1 ;; esac
+
+  close:
+    if: github.event.action == 'closed' && github.event.pull_request.head.ref == 'diagnostic/swa-minimal-functions' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Close diagnostic preview
+    runs-on: ubuntu-latest
+    environment: test-invitation
+    steps:
+      - name: Close diagnostic preview
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+          action: close

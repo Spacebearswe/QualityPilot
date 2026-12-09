@@ -1,0 +1,22 @@
+{
+  "routes": [
+    {
+      "route": "/api/diagnostic",
+      "methods": ["GET"],
+      "allowedRoles": ["anonymous"]
+    },
+    {
+      "route": "/api/*",
+      "allowedRoles": ["reserved_no_api_access"],
+      "statusCode": 404
+    },
+    {
+      "route": "/api",
+      "allowedRoles": ["reserved_no_api_access"],
+      "statusCode": 404
+    }
+  ],
+  "platform": {
+    "apiRuntime": "dotnet-isolated:10.0"
+  }
+}
