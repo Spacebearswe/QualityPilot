@@ -7,9 +7,13 @@ import type { Product } from '../types/product'
 
 type ProductsPageProps = {
   onSelectProduct?: (product: Product) => void
+  canEdit?: boolean
 }
 
-export function ProductsPage({ onSelectProduct }: ProductsPageProps = {}) {
+export function ProductsPage({
+  onSelectProduct,
+  canEdit = true,
+}: ProductsPageProps = {}) {
   const {
     products,
     error,
@@ -48,13 +52,15 @@ export function ProductsPage({ onSelectProduct }: ProductsPageProps = {}) {
         <Typography variant="h4" component="h1">
           Products
         </Typography>
-        <Button
-          variant="contained"
-          onClick={openCreate}
-          disabled={loading || loadFailed || saving}
-        >
-          Create product
-        </Button>
+        {canEdit && (
+          <Button
+            variant="contained"
+            onClick={openCreate}
+            disabled={loading || loadFailed || saving}
+          >
+            Create product
+          </Button>
+        )}
       </Stack>
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
@@ -79,8 +85,9 @@ export function ProductsPage({ onSelectProduct }: ProductsPageProps = {}) {
           onEdit={openEdit}
           onRemove={removeProduct}
           onSelect={onSelectProduct}
+          canEdit={canEdit}
         />
-        {editor && (
+        {canEdit && editor && (
           <ProductForm
             editor={editor}
             form={form}

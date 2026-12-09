@@ -23,9 +23,14 @@ import type { Part } from '../types/part'
 type PartsPageProps = {
   productId: number
   onBack: () => void
+  canEdit?: boolean
 }
 
-export function PartsPage({ productId, onBack }: PartsPageProps) {
+export function PartsPage({
+  productId,
+  onBack,
+  canEdit = true,
+}: PartsPageProps) {
   const {
     productName,
     parts,
@@ -100,13 +105,15 @@ export function PartsPage({ productId, onBack }: PartsPageProps) {
             </Typography>
           )}
         </Box>
-        <Button
-          variant="contained"
-          onClick={startCreate}
-          disabled={loading || loadFailed || saving}
-        >
-          Create part
-        </Button>
+        {canEdit && (
+          <Button
+            variant="contained"
+            onClick={startCreate}
+            disabled={loading || loadFailed || saving}
+          >
+            Create part
+          </Button>
+        )}
       </Stack>
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
@@ -125,6 +132,7 @@ export function PartsPage({ productId, onBack }: PartsPageProps) {
           label="Parts"
           products={parts}
           editor={editor}
+          canEdit={canEdit}
           loading={loading}
           loadFailed={loadFailed}
           saving={saving}
@@ -132,7 +140,7 @@ export function PartsPage({ productId, onBack }: PartsPageProps) {
           onEdit={openEdit}
           onRemove={removePart}
         />
-        {editor && (
+        {canEdit && editor && (
           <ProductForm
             entityName="part"
             editor={editor}

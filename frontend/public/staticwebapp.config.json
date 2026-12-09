@@ -1,6 +1,55 @@
 {
+  "routes": [
+    {
+      "route": "/.auth/login/github",
+      "statusCode": 404
+    },
+    {
+      "route": "/api/approvals",
+      "methods": ["POST", "PUT", "DELETE"],
+      "allowedRoles": ["approver", "admin"]
+    },
+    {
+      "route": "/api/approvals/*",
+      "methods": ["POST", "PUT", "DELETE"],
+      "allowedRoles": ["approver", "admin"]
+    },
+    {
+      "route": "/api/approval-types",
+      "methods": ["POST", "PUT", "DELETE"],
+      "allowedRoles": ["approver", "admin"]
+    },
+    {
+      "route": "/api/approval-types/*",
+      "methods": ["POST", "PUT", "DELETE"],
+      "allowedRoles": ["approver", "admin"]
+    },
+    {
+      "route": "/api/*",
+      "methods": ["GET", "HEAD"],
+      "allowedRoles": ["reader", "editor", "approver", "admin"]
+    },
+    {
+      "route": "/api/*",
+      "methods": ["POST", "PUT", "DELETE"],
+      "allowedRoles": ["editor", "admin"]
+    },
+    {
+      "route": "/api/*",
+      "allowedRoles": ["reserved_no_api_access"],
+      "statusCode": 404
+    },
+    {
+      "route": "/api",
+      "allowedRoles": ["reserved_no_api_access"],
+      "statusCode": 404
+    }
+  ],
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/api/*", "*.{png,jpg,gif,svg,ico,css,js}"]
+    "exclude": ["/assets/*", "/api", "/api/*", "/.auth/*", "*.{png,jpg,gif,svg,ico,css,js}"]
+  },
+  "platform": {
+    "apiRuntime": "dotnet-isolated:10.0"
   }
 }
