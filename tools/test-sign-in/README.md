@@ -14,6 +14,8 @@ This static page is for testing Static Web Apps role invitations on the separate
 1. In GitHub Actions, choose **Test app invitation landing page** and run it from `master`.
 2. Enter `DEPLOY-TEST-INVITATION` and the exact test hostname requested by the workflow. The GitHub environment reviewer must approve the deployment.
 3. Check that the workflow reports the expected test URL and verifies `/` is 200, Microsoft sign-in is 302, GitHub sign-in is 404, and `/api` routes are 404. If it reports a different host or failed checks, stop and investigate; do not run it again against another token.
-4. In Azure Role Management, create a fresh Microsoft Entra ID invitation with the `admin` role for the test app's production domain, accept it, then sign out and back in to the PR preview to see whether the role is recognized there. Role propagation between production and preview has not been confirmed by this workflow.
+4. In Azure Role Management, create a fresh Microsoft Entra ID invitation with the `admin` role for the test app's production domain and accept it. Sign in on that domain and check `/.auth/me` for the expected role. A PR preview is removed when its PR closes; role propagation to a separate preview is not verified by this workflow.
 
 The preview app and the test app are publicly reachable. Do not put credentials, invitation links, or deployment tokens in PR comments or logs. This workflow does not modify the original production Static Web App or its database.
+
+To test the managed API on the same test app after accepting an invitation, follow the separate [test managed API deployment instructions](../test-managed-api/README.md).

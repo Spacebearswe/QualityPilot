@@ -1,0 +1,126 @@
+name: Test app managed API deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: 'Full commit SHA of the reviewed master release'
+        type: string
+        required: true
+      confirmation:
+        description: 'Type DEPLOY-TEST-MANAGED-API to replace the test app site and API'
+        type: string
+        required: true
+      target_hostname:
+        description: 'Type lemon-coast-06d18dd10.5.azurestaticapps.net to confirm the test app target'
+        type: string
+        required: true
+      database_confirmation:
+        description: 'Type TEST-DATABASE-ISOLATED after verifying the test database setting'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-invitation-landing
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy test app and managed API
+    runs-on: ubuntu-latest
+    environment: test-invitation
+    steps:
+      - name: Confirm test target and release
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          TARGET_HOSTNAME: ${{ inputs.target_hostname }}
+          DATABASE_CONFIRMATION: ${{ inputs.database_confirmation }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          TEST_TOKEN: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/master' || { echo 'Run this workflow from master only.' >&2; exit 1; }
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Supply the full lowercase master commit SHA.' >&2; exit 1; }
+          test "$RELEASE_SHA" = "$GITHUB_SHA" || { echo 'The release SHA must match the master commit selected for this run.' >&2; exit 1; }
+          test "$CONFIRMATION" = 'DEPLOY-TEST-MANAGED-API' || { echo 'Deployment confirmation does not match.' >&2; exit 1; }
+          test "$TARGET_HOSTNAME" = 'lemon-coast-06d18dd10.5.azurestaticapps.net' || { echo 'Test app hostname confirmation does not match.' >&2; exit 1; }
+          test "$DATABASE_CONFIRMATION" = 'TEST-DATABASE-ISOLATED' || { echo 'Verify test database isolation before deploying.' >&2; exit 1; }
+          test -n "$TEST_TOKEN" || { echo 'Configure TEST_SWA_DEPLOYMENT_TOKEN in the test-invitation GitHub environment.' >&2; exit 1; }
+          echo "Deploying reviewed master commit $RELEASE_SHA to the confirmed test app."
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          submodules: true
+          lfs: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check and build frontend
+        working-directory: frontend
+        env:
+          VITE_API_ORIGIN: ''
+        run: |
+          npm ci
+          npm run check
+      - name: Publish managed Functions
+        run: |
+          set -euo pipefail
+          dotnet publish src/QualityPilot.Functions/QualityPilot.Functions.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/functions
+          rm -f artifacts/functions/appsettings.json artifacts/functions/appsettings.Development.json
+          rm -f artifacts/functions/libSkiaSharp.pdb
+      - name: Check deployment artifacts
+        run: |
+          set -euo pipefail
+          cmp frontend/public/staticwebapp.config.json frontend/dist/staticwebapp.config.json
+          for file in host.json extensions.json worker.config.json QualityPilot.Functions.dll QualityPilot.Functions.exe pdfium.dll libSkiaSharp.dll; do
+            test -f "artifacts/functions/$file" || { echo "Missing required API artifact: $file" >&2; exit 1; }
+          done
+          for file in appsettings.json appsettings.Development.json libSkiaSharp.pdb; do
+            test ! -f "artifacts/functions/$file" || { echo "Unexpected API artifact: $file" >&2; exit 1; }
+          done
+          size=$(du -sb frontend/dist artifacts/functions | awk '{sum += $1} END {print sum}')
+          echo "Combined frontend and API artifacts: $size bytes"
+          test "$size" -le 250000000 || { echo 'Artifacts exceed the Free-plan 250 MB single-environment limit.' >&2; exit 1; }
+      - name: Deploy test app
+        id: deploy
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # upstream v1 branch; tag v1 omits skip_api_build metadata
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+          action: upload
+          production_branch: master
+          app_location: frontend/dist
+          api_location: artifacts/functions
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+      - name: Verify test target and anonymous authorization
+        env:
+          URL: ${{ steps.deploy.outputs.static_web_app_url }}
+        run: |
+          set -euo pipefail
+          expected='https://lemon-coast-06d18dd10.5.azurestaticapps.net'
+          test "${URL%/}" = "$expected" || { echo 'Deployment returned an unexpected URL. Stop and inspect the target before any further changes.' >&2; exit 1; }
+          check_status() {
+            local expected_status="$1" method="$2" path="$3" actual
+            actual=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' --request "$method" "${URL%/}$path")
+            echo "$method $path: $actual (expected $expected_status)"
+            test "$actual" = "$expected_status" || exit 1
+          }
+          check_status 200 GET /
+          check_status 200 GET /.auth/me
+          check_status 302 GET /.auth/login/aad
+          check_status 404 GET /.auth/login/github
+          check_status 401 GET /api/products
+          check_status 401 POST /api/approvals
+          actual=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' --request PATCH "${URL%/}/api/products")
+          echo "PATCH /api/products: $actual (expected 401, 403 or 404)"
+          case "$actual" in 401|403|404) ;; *) exit 1 ;; esac
+          echo 'Complete the authenticated API and database checks in tools/test-managed-api/README.md.'
