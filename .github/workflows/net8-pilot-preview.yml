@@ -1,0 +1,122 @@
+name: .NET 8 pilot preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - master
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: net8-pilot-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.action != 'closed' && github.event.pull_request.head.ref == 'pilot/net8-managed-api' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Deploy .NET 8 pilot preview
+    runs-on: ubuntu-latest
+    environment: test-invitation
+    steps:
+      - name: Confirm test preview isolation
+        env:
+          ISOLATED: ${{ vars.SWA_PREVIEW_DATABASE_ISOLATED }}
+          TEST_TOKEN: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$ISOLATED" = 'true' || { echo 'Confirm inherited preview settings are isolated, then set SWA_PREVIEW_DATABASE_ISOLATED to true.' >&2; exit 1; }
+          test -n "$TEST_TOKEN" || { echo 'Configure TEST_SWA_DEPLOYMENT_TOKEN in the test-invitation environment.' >&2; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          lfs: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Select .NET 8 SDK
+        run: |
+          set -euo pipefail
+          sdk=$(dotnet --list-sdks | awk '/^8\.0\./ {print $1}' | sort -V | tail -n 1)
+          test -n "$sdk" || { echo '.NET 8 SDK not found.' >&2; exit 1; }
+          dotnet new globaljson --sdk-version "$sdk" --roll-forward disable
+          dotnet --version
+      - name: Check and build frontend
+        working-directory: frontend
+        env:
+          VITE_API_ORIGIN: ''
+        run: |
+          npm ci
+          npm run check
+      - name: Publish managed Functions
+        run: |
+          set -euo pipefail
+          dotnet publish src/QualityPilot.Functions/QualityPilot.Functions.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/functions
+          rm -f artifacts/functions/appsettings.json artifacts/functions/appsettings.Development.json artifacts/functions/libSkiaSharp.pdb
+      - name: Check deployment artifacts
+        run: |
+          set -euo pipefail
+          cmp frontend/public/staticwebapp.config.json frontend/dist/staticwebapp.config.json
+          for file in host.json extensions.json worker.config.json QualityPilot.Functions.dll QualityPilot.Functions.exe pdfium.dll libSkiaSharp.dll; do
+            test -f "artifacts/functions/$file" || { echo "Missing required API artifact: $file" >&2; exit 1; }
+          done
+          for file in appsettings.json appsettings.Development.json libSkiaSharp.pdb; do
+            test ! -f "artifacts/functions/$file" || { echo "Unexpected API artifact: $file" >&2; exit 1; }
+          done
+          size=$(du -sb frontend/dist artifacts/functions | awk '{sum += $1} END {print sum}')
+          echo "Combined frontend and API artifacts: $size bytes"
+          test "$size" -le 250000000 || { echo 'Artifacts exceed the Free-plan 250 MB single-environment limit.' >&2; exit 1; }
+      - name: Deploy test preview
+        id: deploy
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: frontend/dist
+          api_location: artifacts/functions
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+      - name: Verify target and anonymous authorization
+        env:
+          URL: ${{ steps.deploy.outputs.static_web_app_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          expected="https://lemon-coast-06d18dd10-${PR_NUMBER}.centralus.5.azurestaticapps.net"
+          test "${URL%/}" = "$expected" || { echo 'Unexpected preview URL; stop and inspect the deployment target.' >&2; exit 1; }
+          check_status() {
+            local expected_status="$1" method="$2" path="$3" actual
+            actual=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' --request "$method" "${URL%/}$path")
+            echo "$method $path: $actual (expected $expected_status)"
+            test "$actual" = "$expected_status" || exit 1
+          }
+          check_status 200 GET /
+          check_status 200 GET /.auth/me
+          check_status 401 GET /api/products
+          check_status 401 POST /api/approvals
+          check_status 404 GET /.auth/login/github
+          actual=$(curl --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 --output /dev/null --write-out '%{http_code}' --request PATCH "${URL%/}/api/products")
+          echo "PATCH /api/products: $actual (expected 401, 403 or 404)"
+          case "$actual" in 401|403|404) ;; *) exit 1 ;; esac
+          echo 'Complete the authenticated database, role and attachment checks in tools/net8-pilot/README.md.'
+
+  close:
+    if: github.event.action == 'closed' && github.event.pull_request.head.ref == 'pilot/net8-managed-api' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Close .NET 8 pilot preview
+    runs-on: ubuntu-latest
+    environment: test-invitation
+    steps:
+      - name: Close test preview
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
+          action: close

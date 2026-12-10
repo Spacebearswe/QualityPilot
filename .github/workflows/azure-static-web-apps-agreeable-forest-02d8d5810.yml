@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build_and_deploy_job:
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && (github.event.pull_request.head.ref != 'pilot/net8-managed-api' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     name: Build and deploy preview
     steps:
@@ -113,7 +113,7 @@ jobs:
           case "$actual" in 401|403|404) ;; *) exit 1 ;; esac
 
   close_pull_request_job:
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && (github.event.pull_request.head.ref != 'pilot/net8-managed-api' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     name: Close Pull Request Job
     steps:

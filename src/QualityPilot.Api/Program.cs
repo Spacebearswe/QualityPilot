@@ -5,7 +5,8 @@ using QualityPilot.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IPictureDataProcessor, PictureDataProcessor>();
@@ -26,7 +27,7 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.UseSwagger(options => options.RouteTemplate = "openapi/{documentName}.json");
 }
 
 app.UseHttpsRedirection();
