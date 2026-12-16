@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { Product, ProductDetails, ProductEditor } from '../types/product'
 import { localDateTime } from '../utils/dateTime'
 
 type SaveProduct = (
   editor: ProductEditor,
   details: ProductDetails,
-) => Promise<boolean>
+) => Promise<boolean | { savedId: number }>
 
 function newProduct(): ProductDetails {
   return {
@@ -25,6 +25,7 @@ export function useProductEditor(
   const [editor, setEditor] = useState<ProductEditor | null>(null)
   const [form, setForm] = useState<ProductDetails>(newProduct)
   const [dateInput, setDateInput] = useState('')
+  const submitting = useRef(false)
 
   const openCreate = () => {
     const details = newProduct()
@@ -44,7 +45,7 @@ export function useProductEditor(
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!editor || saving) return
+    if (!editor || saving || submitting.current) return
     if (!form.name.trim()) {
       setError('Name is required.')
       return
@@ -53,7 +54,15 @@ export function useProductEditor(
       setError('Please enter a valid application date.')
       return
     }
-    if (await save(editor, form)) setEditor(null)
+    submitting.current = true
+    try {
+      const result = await save(editor, form)
+      if (result === true) setEditor(null)
+      else if (typeof result === 'object')
+        setEditor({ mode: 'edit', id: result.savedId })
+    } finally {
+      submitting.current = false
+    }
   }
 
   const closeEditor = () => setEditor(null)

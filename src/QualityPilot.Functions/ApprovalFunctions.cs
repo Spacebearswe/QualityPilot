@@ -2,7 +2,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.EntityFrameworkCore;
 using QualityPilot.Application.Approvals;
+using QualityPilot.Functions.Security;
 
 namespace QualityPilot.Functions;
 
@@ -19,11 +21,13 @@ public sealed class ApprovalFunctions(UseApprovalService approvals, ApprovalType
         {
             return new OkObjectResult(await approvals.GetAllAsync(cancellationToken));
         }
+        var actor = GetActor(request);
+        if (actor is null) return new UnauthorizedResult();
         try
         {
-            var details = await request.ReadFromJsonAsync<UseApprovalDetails>(cancellationToken);
+            var details = await request.ReadFromJsonAsync<CreateUseApprovalDetails>(cancellationToken);
             if (details is null) return new BadRequestObjectResult(new { message = "An approval is required." });
-            var approval = await approvals.CreateAsync(details, cancellationToken);
+            var approval = await approvals.CreateAsync(details, actor, cancellationToken);
             return new CreatedResult($"/api/approvals/{approval.Id}", approval);
         }
         catch (JsonException)
@@ -47,15 +51,21 @@ public sealed class ApprovalFunctions(UseApprovalService approvals, ApprovalType
             var approval = await approvals.GetAsync(id, cancellationToken);
             return approval is null ? new NotFoundResult() : new OkObjectResult(approval);
         }
-        if (HttpMethods.IsDelete(request.Method))
-        {
-            return await approvals.DeleteAsync(id, cancellationToken) ? new NoContentResult() : new NotFoundResult();
-        }
+        var actor = GetActor(request);
+        if (actor is null) return new UnauthorizedResult();
         try
         {
-            var details = await request.ReadFromJsonAsync<UseApprovalDetails>(cancellationToken);
+            if (HttpMethods.IsDelete(request.Method))
+            {
+                return await approvals.DeleteAsync(id, cancellationToken) ? new NoContentResult() : new NotFoundResult();
+            }
+            var details = await request.ReadFromJsonAsync<UpdateUseApprovalDetails>(cancellationToken);
             if (details is null) return new BadRequestObjectResult(new { message = "An approval is required." });
-            return await approvals.UpdateAsync(id, details, cancellationToken) ? new NoContentResult() : new NotFoundResult();
+            return await approvals.UpdateAsync(id, details, actor, cancellationToken) ? new NoContentResult() : new NotFoundResult();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new ConflictObjectResult(new { message = "The approval changed concurrently. Reload it and try again." });
         }
         catch (JsonException)
         {
@@ -65,6 +75,25 @@ public sealed class ApprovalFunctions(UseApprovalService approvals, ApprovalType
         {
             return new BadRequestObjectResult(new { message = ex.Message });
         }
+    }
+
+    /// <summary>Returns retained approval history for a shared part.</summary>
+    [Function("PartApprovalHistory")]
+    public async Task<IActionResult> PartApprovalHistoryAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "approvals/parts/{partId:int}/history")] HttpRequest request,
+        int partId, CancellationToken cancellationToken)
+    {
+        var history = await approvals.GetPartHistoryAsync(partId, cancellationToken);
+        return history is null ? new NotFoundResult() : new OkObjectResult(history);
+    }
+
+    private static ApprovalActor? GetActor(HttpRequest request)
+    {
+        var principal = ClientPrincipal.Parse(request.Headers[ClientPrincipal.HeaderName]);
+        return principal is null || string.IsNullOrWhiteSpace(principal.UserId) ||
+            string.IsNullOrWhiteSpace(principal.IdentityProvider) || string.IsNullOrWhiteSpace(principal.UserDetails)
+            ? null
+            : new ApprovalActor(principal.UserId, principal.IdentityProvider, principal.UserDetails);
     }
 
     /// <summary>Lists or creates approval types.</summary>

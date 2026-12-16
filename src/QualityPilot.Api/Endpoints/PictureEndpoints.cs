@@ -72,7 +72,7 @@ public static class PictureEndpoints
         });
 
         // CREATE picture from Base64 payload
-        group.MapPost("/upload-base64", async (UploadPictureBase64Request request, ApplicationDbContext db, IPictureDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/upload-base64", async (UploadPictureBase64Request request, ApplicationDbContext db, IPictureDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             var error = AttachmentValidation.ValidateMetadata(request.Name, request.Notes) ??
                 await AttachmentValidation.ValidateOwnersAsync(db, request.ProductId, request.PartId, cancellationToken);
@@ -91,14 +91,12 @@ public static class PictureEndpoints
 
             var entity = new Picture(request.Name, DateTime.UtcNow, request.Notes, request.PartId, request.ReplacePictureId, request.ReplacedByPictureId, request.ProductId);
             entity.SetBlob(new PictureBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Pictures.Add(entity);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/pictures/{entity.Id}", new PictureDto(entity.Id, entity.Name, entity.Notes, entity.ReplacePictureId, entity.ReplacedByPictureId, entity.CreatedAt, entity.ProductId, entity.PartId));
+            var result = await attachments.CreatePictureAsync(entity, cancellationToken);
+            return PictureCreationResult(result, entity);
         });
 
         // CREATE picture from multipart/form-data payload
-        group.MapPost("/upload-multipart", async ([FromForm] UploadPictureMultipartRequest request, ApplicationDbContext db, IPictureDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/upload-multipart", async ([FromForm] UploadPictureMultipartRequest request, ApplicationDbContext db, IPictureDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             var error = AttachmentValidation.ValidateMetadata(request.Name, request.Notes) ??
                 await AttachmentValidation.ValidateOwnersAsync(db, request.ProductId, request.PartId, cancellationToken);
@@ -117,15 +115,13 @@ public static class PictureEndpoints
 
             var entity = new Picture(request.Name, DateTime.UtcNow, request.Notes, request.PartId, request.ReplacePictureId, request.ReplacedByPictureId, request.ProductId);
             entity.SetBlob(new PictureBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Pictures.Add(entity);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/pictures/{entity.Id}", new PictureDto(entity.Id, entity.Name, entity.Notes, entity.ReplacePictureId, entity.ReplacedByPictureId, entity.CreatedAt, entity.ProductId, entity.PartId));
+            var result = await attachments.CreatePictureAsync(entity, cancellationToken);
+            return PictureCreationResult(result, entity);
         }).DisableAntiforgery();
- 
+
 
         // UPDATE picture metadata and associations
-        group.MapPut("/{id:int}", async (int id, UpdatePictureRequest request, ApplicationDbContext db, CancellationToken cancellationToken) =>
+        group.MapPut("/{id:int}", async (int id, UpdatePictureRequest request, ApplicationDbContext db, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             var entity = await db.Pictures.FindAsync([id], cancellationToken);
             if (entity is null) return Results.NotFound();
@@ -134,26 +130,45 @@ public static class PictureEndpoints
                 await AttachmentValidation.ValidateOwnersAsync(db, request.ProductId, request.PartId, cancellationToken);
             if (error is not null) return Results.BadRequest(new { message = error });
 
-            entity.UpdateName(request.Name);
-            entity.UpdateNotes(request.Notes);
-            entity.AssignToPart(request.PartId);
-            entity.AssignToProduct(request.ProductId);
-
-            await db.SaveChangesAsync(cancellationToken);
-            return Results.NoContent();
+            var result = await attachments.UpdatePictureAsync(id, request.Name, request.Notes,
+                entity.PartId, request.PartId, request.ProductId, cancellationToken);
+            return result switch
+            {
+                LegacyAttachmentResult.Completed => Results.NoContent(),
+                LegacyAttachmentResult.NotFound => Results.NotFound(),
+                LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+                LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments for submitted parts cannot be changed through the legacy API." }),
+                LegacyAttachmentResult.OwnerChanged => Results.Conflict(new { message = "The attachment owner changed. Reload and retry." }),
+                _ => throw new InvalidOperationException("Unknown attachment mutation result.")
+            };
         });
 
         // DELETE picture
-        group.MapDelete("/{id:int}", async (int id, ApplicationDbContext  db) =>
+        group.MapDelete("/{id:int}", async (int id, ApplicationDbContext db, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
-            var entity = await db.Pictures.FindAsync(id);
+            var entity = await db.Pictures.AsNoTracking().FirstOrDefaultAsync(picture => picture.Id == id, cancellationToken);
             if (entity is null) return Results.NotFound();
 
-            db.Pictures.Remove(entity);
-            await db.SaveChangesAsync();
-            return Results.NoContent();
+            return await attachments.DeletePictureAsync(id, entity.PartId, cancellationToken) switch
+            {
+                LegacyAttachmentResult.Completed => Results.NoContent(),
+                LegacyAttachmentResult.NotFound => Results.NotFound(),
+                LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+                LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments for submitted parts cannot be changed through the legacy API." }),
+                LegacyAttachmentResult.OwnerChanged => Results.Conflict(new { message = "The attachment owner changed. Reload and retry." }),
+                _ => throw new InvalidOperationException("Unknown attachment mutation result.")
+            };
         });
     }
+
+    private static IResult PictureCreationResult(LegacyAttachmentResult result, Picture entity) => result switch
+    {
+        LegacyAttachmentResult.Completed => Results.Created($"/pictures/{entity.Id}", new PictureDto(entity.Id, entity.Name, entity.Notes, entity.ReplacePictureId, entity.ReplacedByPictureId, entity.CreatedAt, entity.ProductId, entity.PartId)),
+        LegacyAttachmentResult.NotFound => Results.NotFound(new { message = "The attachment part was not found." }),
+        LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+        LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments cannot be added to submitted parts through the legacy API." }),
+        _ => throw new InvalidOperationException("Unexpected attachment creation result.")
+    };
 }
 
 public record CreatePictureRequest(string Name, string Notes, int? PartId, int ReplacePictureId, int ReplacedByPictureId, DateTime CreatedAt);

@@ -90,7 +90,7 @@ public static class ProductAttachmentEndpoints
                 : Results.File(blob.ThumbnailBytes, blob.ContentType == "image/png" ? "image/png" : "image/jpeg", $"{pictureId}-thumbnail");
         });
 
-        group.MapPost("/pictures/upload-base64", async (int productId, UploadProductPictureBase64Request request, ApplicationDbContext db, IPictureDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/pictures/upload-base64", async (int productId, UploadProductPictureBase64Request request, ApplicationDbContext db, IPictureDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             if (!await ProductExistsAsync(db, productId, cancellationToken))
                 return Results.NotFound(new { message = $"Product {productId} was not found." });
@@ -135,13 +135,11 @@ public static class ProductAttachmentEndpoints
                 replacedByPictureId: request.ReplacedByPictureId,
                 productId: productId);
             picture.SetBlob(new PictureBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Pictures.Add(picture);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/products/{productId}/pictures/{picture.Id}", ToDto(picture));
+            var result = await attachments.CreatePictureAsync(picture, cancellationToken);
+            return PictureCreationResult(result, productId, picture);
         });
 
-        group.MapPost("/pictures/upload-multipart", async (int productId, [FromForm] UploadProductPictureMultipartRequest request, ApplicationDbContext db, IPictureDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/pictures/upload-multipart", async (int productId, [FromForm] UploadProductPictureMultipartRequest request, ApplicationDbContext db, IPictureDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             if (!await ProductExistsAsync(db, productId, cancellationToken))
                 return Results.NotFound(new { message = $"Product {productId} was not found." });
@@ -187,10 +185,8 @@ public static class ProductAttachmentEndpoints
                 replacedByPictureId: request.ReplacedByPictureId,
                 productId: productId);
             picture.SetBlob(new PictureBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Pictures.Add(picture);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/products/{productId}/pictures/{picture.Id}", ToDto(picture));
+            var result = await attachments.CreatePictureAsync(picture, cancellationToken);
+            return PictureCreationResult(result, productId, picture);
         }).DisableAntiforgery();
 
         group.MapGet("/documents", async (int productId, ApplicationDbContext db, CancellationToken cancellationToken) =>
@@ -262,7 +258,7 @@ public static class ProductAttachmentEndpoints
                 : Results.File(blob.ThumbnailBytes, "image/png", $"{documentId}-thumbnail.png");
         });
 
-        group.MapPost("/documents/upload-base64", async (int productId, UploadProductDocumentBase64Request request, ApplicationDbContext db, IDocumentDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/documents/upload-base64", async (int productId, UploadProductDocumentBase64Request request, ApplicationDbContext db, IDocumentDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             if (!await ProductExistsAsync(db, productId, cancellationToken))
                 return Results.NotFound(new { message = $"Product {productId} was not found." });
@@ -307,13 +303,11 @@ public static class ProductAttachmentEndpoints
                 replacedByDocumentId: request.ReplacedByDocumentId,
                 productId: productId);
             document.SetBlob(new DocumentBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Documents.Add(document);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/products/{productId}/documents/{document.Id}", ToDto(document));
+            var result = await attachments.CreateDocumentAsync(document, cancellationToken);
+            return DocumentCreationResult(result, productId, document);
         });
 
-        group.MapPost("/documents/upload-multipart", async (int productId, [FromForm] UploadProductDocumentMultipartRequest request, ApplicationDbContext db, IDocumentDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/documents/upload-multipart", async (int productId, [FromForm] UploadProductDocumentMultipartRequest request, ApplicationDbContext db, IDocumentDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             if (!await ProductExistsAsync(db, productId, cancellationToken))
                 return Results.NotFound(new { message = $"Product {productId} was not found." });
@@ -359,12 +353,28 @@ public static class ProductAttachmentEndpoints
                 replacedByDocumentId: request.ReplacedByDocumentId,
                 productId: productId);
             document.SetBlob(new DocumentBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Documents.Add(document);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/products/{productId}/documents/{document.Id}", ToDto(document));
+            var result = await attachments.CreateDocumentAsync(document, cancellationToken);
+            return DocumentCreationResult(result, productId, document);
         }).DisableAntiforgery();
     }
+
+    private static IResult PictureCreationResult(LegacyAttachmentResult result, int productId, Picture picture) => result switch
+    {
+        LegacyAttachmentResult.Completed => Results.Created($"/products/{productId}/pictures/{picture.Id}", ToDto(picture)),
+        LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments cannot be added to submitted parts through the legacy API." }),
+        LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+        LegacyAttachmentResult.NotFound => Results.NotFound(),
+        _ => throw new InvalidOperationException("Unexpected attachment creation result.")
+    };
+
+    private static IResult DocumentCreationResult(LegacyAttachmentResult result, int productId, Document document) => result switch
+    {
+        LegacyAttachmentResult.Completed => Results.Created($"/products/{productId}/documents/{document.Id}", ToDto(document)),
+        LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments cannot be added to submitted parts through the legacy API." }),
+        LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+        LegacyAttachmentResult.NotFound => Results.NotFound(),
+        _ => throw new InvalidOperationException("Unexpected attachment creation result.")
+    };
 
     // The original product-approval routes are retained but excluded: the current
     // UseApproval model has no product association or Product.AddUseApproval method.

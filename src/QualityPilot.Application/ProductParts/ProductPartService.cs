@@ -66,7 +66,7 @@ public class ProductPartService(IProductPartRepository repository, IProductRepos
             return false;
         }
 
-        part.Update(details.Name, Normalize(details.Description), Normalize(details.Manufacturer), Normalize(details.Designation), details.ApplicationDate);
+        ApplyMetadata(part, details);
         await repository.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -142,12 +142,25 @@ public class ProductPartService(IProductPartRepository repository, IProductRepos
         return true;
     }
 
-    private static void Validate(ProductPartDetails details)
+    /// <summary>Validates part metadata before creating or changing a part.</summary>
+    /// <param name="details">The proposed part metadata.</param>
+    public static void Validate(ProductPartDetails details)
     {
+        ArgumentNullException.ThrowIfNull(details);
         if (string.IsNullOrWhiteSpace(details.Name) || details.Name.Length > 200)
         {
             throw new ArgumentException("Name is required and can be at most 200 characters.");
         }
+    }
+
+    /// <summary>Applies validated metadata using the same normalization as legacy updates.</summary>
+    /// <param name="part">The part to change.</param>
+    /// <param name="details">The proposed part metadata.</param>
+    public static void ApplyMetadata(ProductPart part, ProductPartDetails details)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        Validate(details);
+        part.Update(details.Name, Normalize(details.Description), Normalize(details.Manufacturer), Normalize(details.Designation), details.ApplicationDate);
     }
 
     private static string Normalize(string? value) => value?.Trim() ?? string.Empty;

@@ -37,6 +37,245 @@ namespace QualityPilot.Infrastructure.Migrations
                     b.ToTable("ProductProductParts", (string)null);
                 });
 
+            modelBuilder.Entity("QualityPilot.Domain.Entities.ApprovalHistory", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<Guid>("ApprovalAuditId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("ApprovalTypeId").HasColumnType("int");
+                    b.Property<string>("EventType").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("NewStatus").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("datetime2");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<string>("PreviousStatus").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("Reason").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("UserDetails").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.HasKey("Id");
+                    b.HasIndex("PartId", "OccurredAt");
+                    b.ToTable("ApprovalHistory", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<bool>("IsCurrent").HasColumnType("bit");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.Property<string>("StateJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "PartId");
+                    b.HasIndex("PartId").IsUnique().HasFilter("[IsCurrent] = 1");
+                    b.ToTable("ApprovalSequences", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.PartMetadataCorrection", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<long>("AuditOrder").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("AuditOrder"));
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<Guid?>("SubmissionId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("UserDetails").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("datetime2");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("RequestFingerprint").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.Property<string>("BeforeJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("AfterJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("ProductIdsJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("BeforeToken").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.Property<string>("AfterToken").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.HasKey("Id");
+                    b.HasIndex("PartId", "OccurredAt");
+                    b.HasIndex("PartId", "SubmissionId", "AuditOrder");
+                    b.ToTable("PartMetadataCorrections", table =>
+                        table.HasCheckConstraint("CK_PartMetadataCorrections_PartId", "[PartId] > 0"));
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.PartCorrectionCancellation", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<string>("RequestFingerprint").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.Property<DateTime>("CancelledAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.ToTable("PartCorrectionCancellations", table =>
+                        table.HasCheckConstraint("CK_PartCorrectionCancellations_PartId", "[PartId] > 0"));
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.PartCorrectionCopyOperation", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<long>("AuditOrder").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("AuditOrder"));
+                    b.Property<int>("SourcePartId").HasColumnType("int");
+                    b.Property<int>("ProductId").HasColumnType("int");
+                    b.Property<int>("CopyPartId").HasColumnType("int");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("UserDetails").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("datetime2");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("RequestFingerprint").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.Property<string>("BeforeJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("AfterJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("SourceProductIdsJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("SourceContentToken").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.Property<string>("CopyContentToken").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.HasKey("Id");
+                    b.HasIndex("SourcePartId", "OccurredAt");
+                    b.HasIndex("SourcePartId", "AuditOrder");
+                    b.HasIndex("ProductId", "OccurredAt");
+                    b.ToTable("PartCorrectionCopyOperations", table =>
+                        table.HasCheckConstraint("CK_PartCorrectionCopyOperations_Ids", "[SourcePartId] > 0 AND [ProductId] > 0 AND [CopyPartId] > 0"));
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartCreationRequest", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<int>("ProductId").HasColumnType("int");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("Fingerprint").IsRequired().HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.Property<string>("SnapshotJson").HasColumnType("nvarchar(max)");
+                    b.HasKey("Id");
+                    b.ToTable("PartCreationRequests", table =>
+                        table.HasCheckConstraint("CK_PartCreationRequests_ProductId", "[ProductId] > 0"));
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartUploadReservation", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<bool>("IsCancelled").HasColumnType("bit");
+                    b.Property<int?>("AttachmentId").HasColumnType("int");
+                    b.Property<string>("ContentFingerprint").HasMaxLength(67).HasColumnType("nvarchar(67)");
+                    b.HasKey("Id");
+                    b.HasIndex("PartId", "IsCancelled");
+                    b.ToTable("PartUploadReservations", table =>
+                    {
+                        table.HasCheckConstraint("CK_PartUploadReservations_Kind", "[Kind] IN ('Document', 'Picture')");
+                        table.HasCheckConstraint("CK_PartUploadReservations_Completion", "([AttachmentId] IS NULL AND [ContentFingerprint] IS NULL) OR ([AttachmentId] IS NOT NULL AND [AttachmentId] > 0 AND [ContentFingerprint] IS NOT NULL AND [IsCancelled] = 0)");
+                    });
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.ApprovalDecisionAudit", b =>
+                {
+                    b.Property<Guid>("OperationId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("StepKey").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<Guid>("SubmissionId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<string>("PreviousStatus").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("NewStatus").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("UserDetails").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("datetime2");
+                    b.Property<bool>("IsCorrection").HasColumnType("bit");
+                    b.Property<string>("Reason").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.HasKey("OperationId", "StepKey");
+                    b.HasIndex("PartId", "OccurredAt");
+                    b.HasIndex("SubmissionId", "PartId");
+                    b.ToTable("ApprovalDecisionAudits", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.PartSubmissionAudit", b =>
+                {
+                    b.Property<Guid>("SubmissionId").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<Guid?>("PreviousSubmissionId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("IdentityProvider").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("UserDetails").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("datetime2");
+                    b.Property<string>("Reason").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.HasKey("SubmissionId");
+                    b.HasIndex("PartId", "OccurredAt");
+                    b.HasIndex("SubmissionId", "PartId").IsUnique();
+                    b.ToTable("PartSubmissionAudits", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartDraft", b =>
+                {
+                    b.Property<int>("PartId").ValueGeneratedNever().HasColumnType("int");
+                    b.Property<Guid>("SubmissionId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Description").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("Manufacturer").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("Designation").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<DateTime>("ApplicationDate").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.Property<Guid>("LastOperationId").HasColumnType("uniqueidentifier");
+                    b.HasKey("PartId");
+                    b.HasAlternateKey("SubmissionId", "PartId");
+                    b.ToTable("PartDrafts", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredDraftAttachment", b =>
+                {
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Notes").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("ContentType").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<byte[]>("originalBytes").IsRequired().HasColumnType("varbinary(max)").HasColumnName("OriginalBytes");
+                    b.Property<byte[]>("thumbnailBytes").IsRequired().HasColumnType("varbinary(max)").HasColumnName("ThumbnailBytes");
+                    b.HasKey("PartId", "Id");
+                    b.ToTable("PartDraftAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredDraftAttachmentRemoval", b =>
+                {
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<string>("Kind").HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<int>("SourceId").HasColumnType("int");
+                    b.Property<Guid>("SubmissionId").HasColumnType("uniqueidentifier");
+                    b.HasKey("PartId", "Kind", "SourceId");
+                    b.HasIndex("SubmissionId", "PartId");
+                    b.HasIndex("SubmissionId", "Kind", "SourceId");
+                    b.ToTable("PartDraftAttachmentRemovals", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartSnapshot", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<int>("PartId").HasColumnType("int");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Description").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("Manufacturer").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("Designation").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<DateTime>("ApplicationDate").HasColumnType("datetime2");
+                    b.Property<DateTime>("CapturedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("Id", "PartId").IsUnique();
+                    b.ToTable("PartSubmissionSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredSnapshotAttachment", b =>
+                {
+                    b.Property<Guid>("SnapshotId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Kind").HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<int>("SourceId").HasColumnType("int");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Notes").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<int?>("ProductId").HasColumnType("int");
+                    b.Property<int>("ReplaceId").HasColumnType("int");
+                    b.Property<int>("ReplacedById").HasColumnType("int");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("ContentType").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<byte[]>("originalBytes").IsRequired().HasColumnType("varbinary(max)").HasColumnName("OriginalBytes");
+                    b.Property<byte[]>("thumbnailBytes").IsRequired().HasColumnType("varbinary(max)").HasColumnName("ThumbnailBytes");
+                    b.HasKey("SnapshotId", "Kind", "SourceId");
+                    b.ToTable("PartSubmissionSnapshotAttachments", (string)null);
+                });
+
             modelBuilder.Entity("QualityPilot.Domain.Entities.ApprovalType", b =>
                 {
                     b.Property<int>("Id")
@@ -273,6 +512,71 @@ namespace QualityPilot.Infrastructure.Migrations
                     b.ToTable("ProductParts", (string)null);
                 });
 
+            modelBuilder.Entity("QualityPilot.Domain.Entities.PartChangeRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid?>("AppliedSubmissionId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("PartId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Response")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("RequestedById")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("RequestedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("RequestedByProvider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedById")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ReviewedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ReviewedByProvider")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+                    b.HasIndex("PartId");
+                    b.HasIndex("AppliedSubmissionId").IsUnique().HasFilter("[AppliedSubmissionId] IS NOT NULL");
+                    b.ToTable("PartChangeRequests", (string)null);
+                });
+
             modelBuilder.Entity("QualityPilot.Domain.Entities.UseApproval", b =>
                 {
                     b.Property<int>("Id")
@@ -283,6 +587,21 @@ namespace QualityPilot.Infrastructure.Migrations
 
                     b.Property<int>("ApprovalTypeId")
                         .HasColumnType("int");
+
+                    b.Property<Guid>("AuditId").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier").HasDefaultValueSql("NEWID()");
+                    b.Property<int?>("PartId").HasColumnType("int");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
 
                     b.Property<DateTime>("ApprovedAt")
                         .HasColumnType("datetime2");
@@ -304,6 +623,8 @@ namespace QualityPilot.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ApprovalTypeId");
+                    b.HasIndex("AuditId").IsUnique();
+                    b.HasIndex("PartId");
 
                     b.ToTable("UseApprovals", (string)null);
                 });
@@ -367,6 +688,19 @@ namespace QualityPilot.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("QualityPilot.Domain.Entities.PartChangeRequest", b =>
+                {
+                    b.HasOne("QualityPilot.Domain.Entities.ProductPart", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.PartSubmissionAudit", null)
+                        .WithMany()
+                        .HasForeignKey("AppliedSubmissionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("QualityPilot.Domain.Entities.UseApproval", b =>
                 {
                     b.HasOne("QualityPilot.Domain.Entities.ApprovalType", null)
@@ -374,6 +708,84 @@ namespace QualityPilot.Infrastructure.Migrations
                         .HasForeignKey("ApprovalTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("QualityPilot.Domain.Entities.ProductPart", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.ApprovalDecisionAudit", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId", "PartId")
+                        .HasPrincipalKey("Id", "PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.PartSubmissionAudit", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", null)
+                        .WithOne()
+                        .HasForeignKey("QualityPilot.Infrastructure.Persistence.PartSubmissionAudit", "SubmissionId", "PartId")
+                        .HasPrincipalKey("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", "Id", "PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartDraft", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId", "PartId")
+                        .HasPrincipalKey("Id", "PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredDraftAttachment", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredPartDraft", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredDraftAttachmentRemoval", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredPartDraft", null)
+                        .WithMany().HasForeignKey("SubmissionId", "PartId")
+                        .HasPrincipalKey("SubmissionId", "PartId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredSnapshotAttachment", null)
+                        .WithMany().HasForeignKey("SubmissionId", "Kind", "SourceId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartSnapshot", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", null)
+                        .WithOne()
+                        .HasForeignKey("QualityPilot.Infrastructure.Persistence.StoredPartSnapshot", "Id", "PartId")
+                        .HasPrincipalKey("QualityPilot.Infrastructure.Persistence.StoredApprovalSequence", "Id", "PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredSnapshotAttachment", b =>
+                {
+                    b.HasOne("QualityPilot.Infrastructure.Persistence.StoredPartSnapshot", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QualityPilot.Infrastructure.Persistence.StoredPartSnapshot", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("QualityPilot.Domain.Entities.Document", b =>

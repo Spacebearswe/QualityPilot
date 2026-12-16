@@ -12,10 +12,24 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\src\QualityPilot.Infrastructure\QualityPilot.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\QualityPilot.Api\QualityPilot.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Only the pure security classes are compiled in; referencing the Functions SDK project would pull in the host build. -->
+    <Compile Include="..\..\src\QualityPilot.Functions\DraftAttachmentInput.cs" Link="DraftAttachmentInput.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\PartCreationRequestHttp.cs" Link="PartCreationRequestHttp.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\PartCorrectionAuditFunction.cs" Link="PartCorrectionAuditFunction.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\PartCorrectionCopyAuditFunction.cs" Link="PartCorrectionCopyAuditFunction.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\PartCorrectionPreparationHttp.cs" Link="PartCorrectionPreparationHttp.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\PartCorrectionWriteHttp.cs" Link="PartCorrectionWriteHttp.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\PartCorrectionCopyHttp.cs" Link="PartCorrectionCopyHttp.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\UploadReservationHttp.cs" Link="UploadReservationHttp.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\UploadReservationListHttp.cs" Link="UploadReservationListHttp.cs" />
+    <Compile Include="..\..\src\QualityPilot.Functions\ReservedUploadHttp.cs" Link="ReservedUploadHttp.cs" />
+    <!-- Link pure Functions auth types to avoid pulling in the Functions host. -->
     <Compile Include="..\..\src\QualityPilot.Functions\Security\ApiRolePolicy.cs" Link="ApiRolePolicy.cs" />
     <Compile Include="..\..\src\QualityPilot.Functions\Security\ClientPrincipal.cs" Link="ClientPrincipal.cs" />
+    <None Include="..\..\frontend\public\staticwebapp.config.json" Link="staticwebapp.config.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

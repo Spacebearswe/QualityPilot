@@ -72,7 +72,7 @@ public static class DocumentEndpoints
         });
 
         // CREATE document from Base64 payload
-        group.MapPost("/upload-base64", async (UploadDocumentBase64Request request, ApplicationDbContext db, IDocumentDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/upload-base64", async (UploadDocumentBase64Request request, ApplicationDbContext db, IDocumentDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             var error = AttachmentValidation.ValidateMetadata(request.Name, request.Notes) ??
                 await AttachmentValidation.ValidateOwnersAsync(db, request.ProductId, request.PartId, cancellationToken);
@@ -91,14 +91,12 @@ public static class DocumentEndpoints
 
             var entity = new Document(request.Name, DateTime.UtcNow, request.Notes, request.PartId, request.ReplaceDocumentId, request.ReplacedByDocumentId, request.ProductId);
             entity.SetBlob(new DocumentBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Documents.Add(entity);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/documents/{entity.Id}", new DocumentDto(entity.Id, entity.Name, entity.Notes, entity.ReplaceDocumentId, entity.ReplacedByDocumentId, entity.CreatedAt, entity.ProductId, entity.PartId));
+            var result = await attachments.CreateDocumentAsync(entity, cancellationToken);
+            return DocumentCreationResult(result, entity);
         });
 
         // CREATE document from multipart/form-data payload
-        group.MapPost("/upload-multipart", async ([FromForm] UploadDocumentMultipartRequest request, ApplicationDbContext db, IDocumentDataProcessor processor, CancellationToken cancellationToken) =>
+        group.MapPost("/upload-multipart", async ([FromForm] UploadDocumentMultipartRequest request, ApplicationDbContext db, IDocumentDataProcessor processor, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             var error = AttachmentValidation.ValidateMetadata(request.Name, request.Notes) ??
                 await AttachmentValidation.ValidateOwnersAsync(db, request.ProductId, request.PartId, cancellationToken);
@@ -117,15 +115,13 @@ public static class DocumentEndpoints
 
             var entity = new Document(request.Name, DateTime.UtcNow, request.Notes, request.PartId, request.ReplaceDocumentId, request.ReplacedByDocumentId, request.ProductId);
             entity.SetBlob(new DocumentBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-            db.Documents.Add(entity);
-            await db.SaveChangesAsync(cancellationToken);
-
-            return Results.Created($"/documents/{entity.Id}", new DocumentDto(entity.Id, entity.Name, entity.Notes, entity.ReplaceDocumentId, entity.ReplacedByDocumentId, entity.CreatedAt, entity.ProductId, entity.PartId));
+            var result = await attachments.CreateDocumentAsync(entity, cancellationToken);
+            return DocumentCreationResult(result, entity);
         }).DisableAntiforgery();
- 
+
 
         // UPDATE document metadata and associations
-        group.MapPut("/{id:int}", async (int id, UpdateDocumentRequest request, ApplicationDbContext db, CancellationToken cancellationToken) =>
+        group.MapPut("/{id:int}", async (int id, UpdateDocumentRequest request, ApplicationDbContext db, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
             var entity = await db.Documents.FindAsync([id], cancellationToken);
             if (entity is null) return Results.NotFound();
@@ -134,26 +130,45 @@ public static class DocumentEndpoints
                 await AttachmentValidation.ValidateOwnersAsync(db, request.ProductId, request.PartId, cancellationToken);
             if (error is not null) return Results.BadRequest(new { message = error });
 
-            entity.UpdateName(request.Name);
-            entity.UpdateNotes(request.Notes);
-            entity.AssignToPart(request.PartId);
-            entity.AssignToProduct(request.ProductId);
-
-            await db.SaveChangesAsync(cancellationToken);
-            return Results.NoContent();
+            var result = await attachments.UpdateDocumentAsync(id, request.Name, request.Notes,
+                entity.PartId, request.PartId, request.ProductId, cancellationToken);
+            return result switch
+            {
+                LegacyAttachmentResult.Completed => Results.NoContent(),
+                LegacyAttachmentResult.NotFound => Results.NotFound(),
+                LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+                LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments for submitted parts cannot be changed through the legacy API." }),
+                LegacyAttachmentResult.OwnerChanged => Results.Conflict(new { message = "The attachment owner changed. Reload and retry." }),
+                _ => throw new InvalidOperationException("Unknown attachment mutation result.")
+            };
         });
 
         // DELETE document
-        group.MapDelete("/{id:int}", async (int id, ApplicationDbContext  db) =>
+        group.MapDelete("/{id:int}", async (int id, ApplicationDbContext db, LegacyAttachmentProtectionService attachments, CancellationToken cancellationToken) =>
         {
-            var entity = await db.Documents.FindAsync(id);
+            var entity = await db.Documents.AsNoTracking().FirstOrDefaultAsync(document => document.Id == id, cancellationToken);
             if (entity is null) return Results.NotFound();
 
-            db.Documents.Remove(entity);
-            await db.SaveChangesAsync();
-            return Results.NoContent();
+            return await attachments.DeleteDocumentAsync(id, entity.PartId, cancellationToken) switch
+            {
+                LegacyAttachmentResult.Completed => Results.NoContent(),
+                LegacyAttachmentResult.NotFound => Results.NotFound(),
+                LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+                LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments for submitted parts cannot be changed through the legacy API." }),
+                LegacyAttachmentResult.OwnerChanged => Results.Conflict(new { message = "The attachment owner changed. Reload and retry." }),
+                _ => throw new InvalidOperationException("Unknown attachment mutation result.")
+            };
         });
     }
+
+    private static IResult DocumentCreationResult(LegacyAttachmentResult result, Document entity) => result switch
+    {
+        LegacyAttachmentResult.Completed => Results.Created($"/documents/{entity.Id}", new DocumentDto(entity.Id, entity.Name, entity.Notes, entity.ReplaceDocumentId, entity.ReplacedByDocumentId, entity.CreatedAt, entity.ProductId, entity.PartId)),
+        LegacyAttachmentResult.NotFound => Results.NotFound(new { message = "The attachment part was not found." }),
+        LegacyAttachmentResult.PendingUpload => Results.Conflict(new { message = "A part has an unresolved upload reservation." }),
+        LegacyAttachmentResult.Submitted => Results.Conflict(new { message = "Attachments cannot be added to submitted parts through the legacy API." }),
+        _ => throw new InvalidOperationException("Unexpected attachment creation result.")
+    };
 }
 
 public record CreateDocumentRequest(string Name, string Notes, int? PartId, int ReplaceDocumentId, int ReplacedByDocumentId, DateTime CreatedAt);

@@ -21,14 +21,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: test-invitation
     steps:
-      - name: Confirm test preview isolation
+      - name: Confirm test-only SQL administrator risk
         env:
-          ISOLATED: ${{ vars.SWA_PREVIEW_DATABASE_ISOLATED }}
+          SQL_RISK_ACKNOWLEDGEMENT: ${{ vars.SWA_PILOT_SQL_ADMIN_RISK_ACKNOWLEDGED }}
           TEST_TOKEN: ${{ secrets.TEST_SWA_DEPLOYMENT_TOKEN }}
         run: |
           set -euo pipefail
-          test "$ISOLATED" = 'true' || { echo 'Confirm inherited preview settings are isolated, then set SWA_PREVIEW_DATABASE_ISOLATED to true.' >&2; exit 1; }
+          test "$SQL_RISK_ACKNOWLEDGEMENT" = 'ACKNOWLEDGE-TEST-SERVER-ADMIN-ACCESS' || { echo 'Review the test-only SQL administrator access risk and set SWA_PILOT_SQL_ADMIN_RISK_ACKNOWLEDGED as documented.' >&2; exit 1; }
           test -n "$TEST_TOKEN" || { echo 'Configure TEST_SWA_DEPLOYMENT_TOKEN in the test-invitation environment.' >&2; exit 1; }
+          echo 'Warning: SQL server administrator credentials can access other databases on the server; this preview is not database-isolated.'
       - uses: actions/checkout@v7
         with:
           submodules: true

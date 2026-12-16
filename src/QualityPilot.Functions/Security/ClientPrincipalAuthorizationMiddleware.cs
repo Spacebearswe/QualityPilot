@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Middleware;
+using QualityPilot.Api.Security;
 
 namespace QualityPilot.Functions.Security;
 
@@ -9,7 +10,7 @@ namespace QualityPilot.Functions.Security;
 /// requests whose forwarded client principal does not carry a role allowed for the method and path.
 /// The principal comes from the same platform as the route rules, so it narrows but cannot replace them.
 /// </summary>
-public sealed class ClientPrincipalAuthorizationMiddleware : IFunctionsWorkerMiddleware
+public sealed class ClientPrincipalAuthorizationMiddleware(LegacyWriteFreeze legacyWriteFreeze) : IFunctionsWorkerMiddleware
 {
     /// <inheritdoc />
     public async Task Invoke(FunctionContext context, FunctionExecutionDelegate next)
@@ -17,6 +18,11 @@ public sealed class ClientPrincipalAuthorizationMiddleware : IFunctionsWorkerMid
         var httpContext = context.GetHttpContext();
         if (httpContext is null)
         {
+            if (legacyWriteFreeze.IsEnabled && context.FunctionDefinition.InputBindings.Values
+                .Any(binding => string.Equals(binding.Type, "httpTrigger", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("Cannot enforce the write freeze without an HTTP context.");
+            }
             await next(context);
             return;
         }
@@ -35,6 +41,10 @@ public sealed class ClientPrincipalAuthorizationMiddleware : IFunctionsWorkerMid
             return;
         }
 
+        if (await legacyWriteFreeze.TryRejectAsync(httpContext))
+        {
+            return;
+        }
         await next(context);
     }
 }

@@ -1,8 +1,8 @@
 namespace QualityPilot.Functions.Security;
 
 /// <summary>
-/// Role policy for the managed API. It mirrors the route rules in <c>staticwebapp.config.json</c> so that
-/// the API still refuses a caller if the platform's route evaluation lets a request through by mistake.
+/// Role policy for the managed API. Static Web Apps restricts workflow writes to application roles;
+/// this policy enforces the narrower operation-specific roles the platform's wildcard rules cannot express.
 /// </summary>
 public static class ApiRolePolicy
 {
@@ -22,6 +22,20 @@ public static class ApiRolePolicy
 
         return (isRead, isWrite) switch
         {
+            (true, _) when IsAdminCorrectionPath(path) => ["admin"],
+            (_, true) when IsAdminCorrectionPath(path) => ["admin"],
+            (true, _) when IsWorkflowCreationPath(path) => WriteRoles,
+            (_, true) when IsWorkflowCreationPath(path) => WriteRoles,
+            (true, _) when IsWorkflowUploadReservationPath(path) => WriteRoles,
+            (_, true) when IsWorkflowUploadReservationPath(path) => WriteRoles,
+            (_, true) when IsWorkflowChangeRequestReviewPath(path) => path.EndsWith("/apply", StringComparison.OrdinalIgnoreCase)
+                ? ["admin"] : ApprovalWriteRoles,
+            (_, true) when IsWorkflowChangeRequestCreatePath(path) => ReadRoles,
+            (_, true) when IsWorkflowLockedChangePath(path) => ["admin"],
+            (_, true) when IsWorkflowDraftPath(path) => ["editor", "admin"],
+            (_, true) when IsWorkflowDecisionPath(path) => path.EndsWith("/correction", StringComparison.OrdinalIgnoreCase)
+                ? ["admin"] : ApprovalWriteRoles,
+            (_, true) when IsWorkflowSubmissionPath(path) => ["editor", "admin"],
             (_, true) when IsApprovalPath(path) => ApprovalWriteRoles,
             (true, _) => ReadRoles,
             (_, true) => WriteRoles,
@@ -38,6 +52,43 @@ public static class ApiRolePolicy
         var allowed = AllowedRoles(method, path);
         return userRoles.Any(role => allowed.Contains(role, StringComparer.OrdinalIgnoreCase));
     }
+
+    private static bool IsAdminCorrectionPath(string path) =>
+        path.Equals("/api/corrections/admin", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("/api/corrections/admin/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowLockedChangePath(string path) =>
+        path.StartsWith("/api/workflow/parts/", StringComparison.OrdinalIgnoreCase) &&
+        path.EndsWith("/locked-change", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowCreationPath(string path) =>
+        path.StartsWith("/api/workflow/products/", StringComparison.OrdinalIgnoreCase) &&
+        path.Contains("/part-creations/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowUploadReservationPath(string path) =>
+        path.StartsWith("/api/workflow/parts/", StringComparison.OrdinalIgnoreCase) &&
+        (path.EndsWith("/upload-reservations", StringComparison.OrdinalIgnoreCase) ||
+         path.Contains("/upload-reservations/", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsWorkflowChangeRequestCreatePath(string path) =>
+        path.StartsWith("/api/workflow/parts/", StringComparison.OrdinalIgnoreCase) &&
+        path.EndsWith("/change-requests", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowChangeRequestReviewPath(string path) =>
+        path.StartsWith("/api/workflow/change-requests/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowDraftPath(string path) =>
+        path.StartsWith("/api/workflow/parts/", StringComparison.OrdinalIgnoreCase) &&
+        path.Contains("/draft", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowSubmissionPath(string path) =>
+        path.StartsWith("/api/workflow/parts/", StringComparison.OrdinalIgnoreCase) &&
+        path.EndsWith("/submit", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkflowDecisionPath(string path) =>
+        path.StartsWith("/api/workflow/submissions/", StringComparison.OrdinalIgnoreCase) &&
+        (path.EndsWith("/decide", StringComparison.OrdinalIgnoreCase) ||
+         path.EndsWith("/correction", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsApprovalPath(string path) =>
         ApprovalPaths.Any(prefix =>

@@ -5,7 +5,11 @@ namespace QualityPilot.Functions.Security;
 
 /// <summary>The signed-in user that Azure Static Web Apps forwards in the <c>x-ms-client-principal</c> header.</summary>
 /// <param name="UserRoles">The roles assigned to the user, including the built-in anonymous and authenticated roles.</param>
-public sealed record ClientPrincipal([property: JsonPropertyName("userRoles")] IReadOnlyList<string>? UserRoles)
+public sealed record ClientPrincipal(
+    [property: JsonPropertyName("userRoles")] IReadOnlyList<string>? UserRoles,
+    [property: JsonPropertyName("userId")] string? UserId = null,
+    [property: JsonPropertyName("identityProvider")] string? IdentityProvider = null,
+    [property: JsonPropertyName("userDetails")] string? UserDetails = null)
 {
     /// <summary>The header that carries the base64-encoded principal.</summary>
     public const string HeaderName = "x-ms-client-principal";

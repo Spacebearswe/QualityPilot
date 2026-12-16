@@ -52,15 +52,20 @@ export function ProductsPage({
         <Typography variant="h4" component="h1">
           Products
         </Typography>
-        {canEdit && (
-          <Button
-            variant="contained"
-            onClick={openCreate}
-            disabled={loading || loadFailed || saving}
-          >
-            Create product
+        <Stack direction="row" spacing={1}>
+          <Button variant="outlined" disabled>
+            Bill of materials
           </Button>
-        )}
+          {canEdit && (
+            <Button
+              variant="contained"
+              onClick={openCreate}
+              disabled={loading || loadFailed || saving}
+            >
+              Create product
+            </Button>
+          )}
+        </Stack>
       </Stack>
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
@@ -71,8 +76,10 @@ export function ProductsPage({
         sx={{
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
+          flex: '1 0 12rem',
+          minHeight: 0,
           gap: 3,
-          alignItems: 'flex-start',
+          alignItems: { xs: 'stretch', md: 'flex-start' },
         }}
       >
         <ProductTable
