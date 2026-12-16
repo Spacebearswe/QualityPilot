@@ -1,7 +1,12 @@
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material'
 import { useEffect, useState, type ReactNode } from 'react'
+import type { UploadOwner } from '../../data/uploadRecovery'
 
-export type Principal = { userDetails: string; userRoles: string[] }
+export type Principal = {
+  userDetails: string
+  userRoles: string[]
+  uploadOwner: UploadOwner | null
+}
 type AuthState =
   | { status: 'loading' }
   | { status: 'anonymous' }
@@ -49,6 +54,18 @@ export function AuthGate({
           const user = {
             userDetails: principal.userDetails,
             userRoles: principal.userRoles,
+            uploadOwner:
+              'userId' in principal &&
+              typeof principal.userId === 'string' &&
+              principal.userId.trim().length > 0 &&
+              'identityProvider' in principal &&
+              typeof principal.identityProvider === 'string' &&
+              principal.identityProvider.trim().length > 0
+                ? {
+                    userId: principal.userId,
+                    identityProvider: principal.identityProvider,
+                  }
+                : null,
           }
           setState({
             status: roles.some((role) => user.userRoles.includes(role))

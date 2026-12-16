@@ -17,7 +17,8 @@ namespace QualityPilot.Functions;
 public sealed class AttachmentUploadFunctions(
     ApplicationDbContext db,
     IPictureDataProcessor pictureProcessor,
-    IDocumentDataProcessor documentProcessor)
+    IDocumentDataProcessor documentProcessor,
+    LegacyAttachmentProtectionService attachments)
 {
     /// <summary>Uploads a standalone picture.</summary>
     [Function("UploadPicture")]
@@ -95,8 +96,15 @@ public sealed class AttachmentUploadFunctions(
                     : await pictureProcessor.ProcessMultipartAsync(new UploadPictureMultipartRequest { Name = data.Name, Notes = data.Notes, PartId = data.PartId, ProductId = data.ProductId, ReplacePictureId = data.ReplaceId, ReplacedByPictureId = data.ReplacedById, File = data.File }, cancellationToken);
                 var entity = new Picture(data.Name, DateTime.UtcNow, data.Notes, data.PartId, data.ReplaceId, data.ReplacedById, data.ProductId);
                 entity.SetBlob(new PictureBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-                db.Pictures.Add(entity);
-                await db.SaveChangesAsync(cancellationToken);
+                var result = await attachments.CreatePictureAsync(entity, cancellationToken);
+                if (result is LegacyAttachmentResult.Submitted)
+                    return new ConflictObjectResult(new { message = "Attachments cannot be added to submitted parts through the legacy API." });
+                if (result is LegacyAttachmentResult.PendingUpload)
+                    return new ConflictObjectResult(new { message = "A part has an unresolved upload reservation." });
+                if (result is LegacyAttachmentResult.NotFound)
+                    return new NotFoundObjectResult(new { message = "The attachment part was not found." });
+                if (result is not LegacyAttachmentResult.Completed)
+                    throw new InvalidOperationException("Unexpected attachment creation result.");
                 var location = productId.HasValue ? $"/api/products/{productId}/pictures/{entity.Id}" : $"/api/pictures/{entity.Id}";
                 return new CreatedResult(location, new PictureDto(entity.Id, entity.Name, entity.Notes, entity.ReplacePictureId, entity.ReplacedByPictureId, entity.CreatedAt, entity.ProductId, entity.PartId));
             }
@@ -107,8 +115,15 @@ public sealed class AttachmentUploadFunctions(
                     : await documentProcessor.ProcessMultipartAsync(new UploadDocumentMultipartRequest { Name = data.Name, Notes = data.Notes, PartId = data.PartId, ProductId = data.ProductId, ReplaceDocumentId = data.ReplaceId, ReplacedByDocumentId = data.ReplacedById, File = data.File }, cancellationToken);
                 var entity = new Document(data.Name, DateTime.UtcNow, data.Notes, data.PartId, data.ReplaceId, data.ReplacedById, data.ProductId);
                 entity.SetBlob(new DocumentBlob(processed.OriginalBytes, processed.ThumbnailBytes, processed.ContentType));
-                db.Documents.Add(entity);
-                await db.SaveChangesAsync(cancellationToken);
+                var result = await attachments.CreateDocumentAsync(entity, cancellationToken);
+                if (result is LegacyAttachmentResult.Submitted)
+                    return new ConflictObjectResult(new { message = "Attachments cannot be added to submitted parts through the legacy API." });
+                if (result is LegacyAttachmentResult.PendingUpload)
+                    return new ConflictObjectResult(new { message = "A part has an unresolved upload reservation." });
+                if (result is LegacyAttachmentResult.NotFound)
+                    return new NotFoundObjectResult(new { message = "The attachment part was not found." });
+                if (result is not LegacyAttachmentResult.Completed)
+                    throw new InvalidOperationException("Unexpected attachment creation result.");
                 var location = productId.HasValue ? $"/api/products/{productId}/documents/{entity.Id}" : $"/api/documents/{entity.Id}";
                 return new CreatedResult(location, new DocumentDto(entity.Id, entity.Name, entity.Notes, entity.ReplaceDocumentId, entity.ReplacedByDocumentId, entity.CreatedAt, entity.ProductId, entity.PartId));
             }

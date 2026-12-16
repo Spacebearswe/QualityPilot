@@ -7,6 +7,14 @@
       "appDevserverUrl": "http://localhost:5173",
       "apiDevserverUrl": "http://localhost:5063",
       "run": "npm run dev"
+    },
+    "quality-pilot-workflow": {
+      "appLocation": ".",
+      "outputLocation": "dist",
+      "appDevserverUrl": "http://localhost:5173",
+      "apiDevserverUrl": "http://127.0.0.1:7071",
+      "host": "127.0.0.1",
+      "port": 4281
     }
   }
 }

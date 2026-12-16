@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using QualityPilot.Application.ProductParts;
 using QualityPilot.Application.Products;
+using QualityPilot.Infrastructure.Persistence;
 
 namespace QualityPilot.Functions;
 
 /// <summary>HTTP functions for products and their parts.</summary>
-public sealed class ProductFunctions(ProductService products, ProductPartService parts)
+public sealed class ProductFunctions(ProductService products, ProductPartService parts, LegacyProductDeletionService productDeletion)
 {
     /// <summary>Lists or creates products.</summary>
     [Function("Products")]
@@ -54,7 +55,14 @@ public sealed class ProductFunctions(ProductService products, ProductPartService
         }
         if (HttpMethods.IsDelete(request.Method))
         {
-            return await products.DeleteAsync(id, cancellationToken) ? new NoContentResult() : new NotFoundResult();
+            return await productDeletion.DeleteAsync(id, cancellationToken) switch
+            {
+                LegacyProductDeletionResult.Deleted => new NoContentResult(),
+                LegacyProductDeletionResult.NotFound => new NotFoundResult(),
+                LegacyProductDeletionResult.Submitted => new ConflictObjectResult(new { message = "Products affecting submitted parts cannot be deleted through the legacy API." }),
+                LegacyProductDeletionResult.PendingUpload => new ConflictObjectResult(new { message = "The product affects a part with an unresolved upload reservation." }),
+                _ => throw new InvalidOperationException("Unknown product deletion result.")
+            };
         }
         try
         {

@@ -1,4 +1,4 @@
-import type { Dispatch, FormEvent, SetStateAction } from 'react'
+import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react'
 import { Box, Button, Paper, Stack, TextField, Typography } from '@mui/material'
 import type { ProductDetails, ProductEditor } from '../../types/product'
 
@@ -14,6 +14,13 @@ type ProductFormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onCancel: () => void
   entityName?: string
+  editTitle?: string
+  submitLabel?: string
+  submittingLabel?: string
+  headingContent?: ReactNode
+  extraFields?: ReactNode
+  beforeActions?: ReactNode
+  contentReadOnly?: boolean
 }
 
 export function ProductForm({
@@ -26,6 +33,13 @@ export function ProductForm({
   onSubmit,
   onCancel,
   entityName = 'product',
+  editTitle,
+  submitLabel = 'Save',
+  submittingLabel = 'Saving...',
+  headingContent,
+  extraFields,
+  beforeActions,
+  contentReadOnly = false,
 }: ProductFormProps) {
   const field = (key: TextFieldKey, label: string) => (
     <TextField
@@ -34,7 +48,7 @@ export function ProductForm({
       onChange={(event) => setForm({ ...form, [key]: event.target.value })}
       required={key === 'name'}
       fullWidth
-      disabled={saving}
+      disabled={saving || contentReadOnly}
       multiline={key === 'description'}
       minRows={key === 'description' ? 3 : undefined}
       slotProps={key === 'name' ? { htmlInput: { maxLength: 200 } } : undefined}
@@ -50,8 +64,9 @@ export function ProductForm({
       <Typography component="h2" variant="h6" sx={{ mb: 2 }}>
         {editor.mode === 'create'
           ? `Create ${entityName}`
-          : `Edit ${entityName}`}
+          : (editTitle ?? `Edit ${entityName}`)}
       </Typography>
+      {headingContent}
       <Box component="form" onSubmit={onSubmit}>
         <Stack spacing={2}>
           {field('name', 'Name')}
@@ -70,9 +85,11 @@ export function ProductForm({
                 setForm({ ...form, applicationDate: date.toISOString() })
             }}
             required
-            disabled={saving}
+            disabled={saving || contentReadOnly}
             slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 1 } }}
           />
+          {extraFields}
+          {beforeActions}
           <Stack
             direction="row"
             spacing={1}
@@ -81,8 +98,12 @@ export function ProductForm({
             <Button onClick={onCancel} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" variant="contained" disabled={saving}>
-              {saving ? 'Saving...' : 'Save'}
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={saving || contentReadOnly}
+            >
+              {saving ? submittingLabel : submitLabel}
             </Button>
           </Stack>
         </Stack>

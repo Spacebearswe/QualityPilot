@@ -65,6 +65,60 @@ it.each(['reader', 'editor', 'approver', 'admin'])(
   },
 )
 
+it('passes the signed-in user ID and identity provider for upload recovery', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        clientPrincipal: {
+          userId: 'owner',
+          identityProvider: 'aad',
+          userDetails: 'user',
+          userRoles: ['editor'],
+        },
+      }),
+    }),
+  )
+  render(
+    <AuthGate>
+      {(principal) => <p>{JSON.stringify(principal.uploadOwner)}</p>}
+    </AuthGate>,
+  )
+  expect(
+    await screen.findByText('{"userId":"owner","identityProvider":"aad"}'),
+  ).toBeInTheDocument()
+})
+
+it('disables recovery identity when the session identity is incomplete', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        clientPrincipal: {
+          userId: 'owner',
+          identityProvider: ' ',
+          userDetails: 'user',
+          userRoles: ['editor'],
+        },
+      }),
+    }),
+  )
+  render(
+    <AuthGate>
+      {(principal) => (
+        <p>
+          {principal.uploadOwner === null
+            ? 'Recovery unavailable'
+            : 'Recovery available'}
+        </p>
+      )}
+    </AuthGate>,
+  )
+  expect(await screen.findByText('Recovery unavailable')).toBeInTheDocument()
+})
+
 it('shows an error when the session endpoint fails', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))

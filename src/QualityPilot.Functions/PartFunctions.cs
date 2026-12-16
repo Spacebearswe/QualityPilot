@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using QualityPilot.Application.ProductParts;
+using QualityPilot.Infrastructure.Persistence;
 
 namespace QualityPilot.Functions;
 
 /// <summary>HTTP functions for parts and their product links.</summary>
-public sealed class PartFunctions(ProductPartService parts)
+public sealed class PartFunctions(ProductPartService parts, LegacyPartMetadataService metadata, LegacyPartDeletionService deletion,
+    LegacyPartProductLinkService links)
 {
     /// <summary>Lists or creates parts.</summary>
     [Function("Parts")]
@@ -52,7 +54,14 @@ public sealed class PartFunctions(ProductPartService parts)
         }
         if (HttpMethods.IsDelete(request.Method))
         {
-            return await parts.DeleteAsync(id, cancellationToken) ? new NoContentResult() : new NotFoundResult();
+            return await deletion.DeleteAsync(id, cancellationToken) switch
+            {
+                LegacyPartDeletionResult.Deleted => new NoContentResult(),
+                LegacyPartDeletionResult.NotFound => new NotFoundResult(),
+                LegacyPartDeletionResult.Submitted => new ConflictObjectResult(new { message = "Submitted parts cannot be deleted through the legacy API." }),
+                LegacyPartDeletionResult.PendingUpload => new ConflictObjectResult(new { message = "The part has an unresolved upload reservation." }),
+                _ => throw new InvalidOperationException("Unknown part deletion result.")
+            };
         }
         try
         {
@@ -61,7 +70,14 @@ public sealed class PartFunctions(ProductPartService parts)
             {
                 return new BadRequestObjectResult(new { message = "A part is required." });
             }
-            return await parts.UpdateAsync(id, details, cancellationToken) ? new NoContentResult() : new NotFoundResult();
+            return await metadata.UpdateAsync(id, details, cancellationToken) switch
+            {
+                LegacyPartMetadataResult.Updated => new NoContentResult(),
+                LegacyPartMetadataResult.NotFound => new NotFoundResult(),
+                LegacyPartMetadataResult.Submitted => new ConflictObjectResult(new { message = "Submitted part metadata cannot be changed through the legacy API." }),
+                LegacyPartMetadataResult.PendingUpload => new ConflictObjectResult(new { message = "The part has an unresolved upload reservation." }),
+                _ => throw new InvalidOperationException("Unknown metadata update result.")
+            };
         }
         catch (JsonException)
         {
@@ -89,9 +105,14 @@ public sealed class PartFunctions(ProductPartService parts)
         [HttpTrigger(AuthorizationLevel.Anonymous, "put", "delete", Route = "product-parts/{id:int}/products/{productId:int}")] HttpRequest request,
         int id, int productId, CancellationToken cancellationToken)
     {
-        var result = HttpMethods.IsPut(request.Method)
-            ? await parts.LinkProductAsync(id, productId, cancellationToken)
-            : await parts.UnlinkProductAsync(id, productId, cancellationToken);
-        return result ? new NoContentResult() : new NotFoundResult();
+        return await links.ChangeAsync(id, productId, HttpMethods.IsPut(request.Method), cancellationToken) switch
+        {
+            LegacyPartProductLinkResult.Completed => new NoContentResult(),
+            LegacyPartProductLinkResult.NotFound => new NotFoundResult(),
+            LegacyPartProductLinkResult.Submitted => new ConflictObjectResult(new { message = "Submitted parts cannot be unlinked through the legacy API." }),
+            LegacyPartProductLinkResult.SnapshotMismatch => new ConflictObjectResult(new { message = "The current submitted content cannot be verified. Reconcile the part before reusing its approvals." }),
+            LegacyPartProductLinkResult.PendingUpload => new ConflictObjectResult(new { message = "The part has an unresolved upload reservation." }),
+            _ => throw new InvalidOperationException("Unknown part-product link result.")
+        };
     }
 }

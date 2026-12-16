@@ -5,6 +5,14 @@
       "statusCode": 404
     },
     {
+      "route": "/api/corrections/admin/*",
+      "allowedRoles": ["admin"]
+    },
+    {
+      "route": "/api/corrections/admin",
+      "allowedRoles": ["admin"]
+    },
+    {
       "route": "/api/approvals",
       "methods": ["POST", "PUT", "DELETE"],
       "allowedRoles": ["approver", "admin"]
@@ -23,6 +31,16 @@
       "route": "/api/approval-types/*",
       "methods": ["POST", "PUT", "DELETE"],
       "allowedRoles": ["approver", "admin"]
+    },
+    {
+      "route": "/api/workflow/products/*",
+      "methods": ["GET", "HEAD", "POST", "PUT", "DELETE"],
+      "allowedRoles": ["editor", "admin"]
+    },
+    {
+      "route": "/api/workflow/*",
+      "methods": ["POST", "PUT", "DELETE"],
+      "allowedRoles": ["reader", "editor", "approver", "admin"]
     },
     {
       "route": "/api/*",
@@ -47,9 +65,15 @@
   ],
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/api", "/api/*", "/.auth/*", "*.{png,jpg,gif,svg,ico,css,js}"]
+    "exclude": [
+      "/assets/*",
+      "/api",
+      "/api/*",
+      "/.auth/*",
+      "*.{png,jpg,gif,svg,ico,css,js}"
+    ]
   },
   "platform": {
-    "apiRuntime": "dotnet-isolated:10.0"
+    "apiRuntime": "dotnet-isolated:8.0"
   }
 }

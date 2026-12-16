@@ -52,6 +52,9 @@ describe('ProductsPage', () => {
       await screen.findByRole('cell', { name: 'Valve' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create product' })).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Bill of materials' }),
+    ).toBeDisabled()
   })
 
   it('shows an error and retries a failed load', async () => {
